@@ -115,6 +115,20 @@ başına ayrı TPS tersiyle gerçek zamanın ~3 katıydı; çizim artık çıkt�
 halkalar tek toplu ters dönüşüm + merkezde yerel Jacobian ile (tam izdüşümden
 <0,5 px fark, `test_batched_rings_match_exact_projection`).
 
+## Animasyonlu halka
+
+Oyuncu işareti kutu değil, ayak altında dönen ışıklı halkadır (`app/tracking/player_ring.py`):
+1,8 sn'de bir tur atan beyaz ışık ve dışa yayılıp sönen dalga; pres yapan oyuncuda 1,8 kat hızlı.
+Aynı çizim telestrasyonda (canlı dahil) ve ürün işçisinin önizlemesinde kullanılır
+(`app/tracking/ring_preview.py`; önizleme ~5 kare/sn olduğu için animasyon orada kesik görünür).
+Saat maç dakikasından gelir, ardışık canlı segmentlerde animasyon sürer.
+
+Hız (132877 gündüz, 1600 px, ~24 halka): çizim 1,9 → 5,5 ms/kare. 30 sn'lik kesit uçtan uca
+15–16 sn (halkasız) → 19–20 sn; gerçek zamanın altında.
+
+Sınır: bacağın halkanın önünde kalması çim rengine uzaklıkla bulunur; çime yakın renkte çorapta
+halka bacağın üstünden geçer. Halka takip konumunu gösterir, konum hatasını düzeltmez.
+
 ## Dayanıklılık denemesi: çizim katmanında düzeltilemiyor
 
 Takım ataması deneyleri (`docs/TAKIM-CAPA-DENEYI-SONUCLARI.md`) kalıcı kazanç

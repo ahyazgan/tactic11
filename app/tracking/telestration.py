@@ -6,7 +6,8 @@ SAHA uzayında hesaplanıp görüntüye geri izdüşürülür. Böylece dondurul
 hattına dokunmadan hem kayıtlı videoda hem canlı segmentlerde çalışır.
 
 - **Halka** — oyuncunun ayak noktasında 0,9 m yarıçaplı saha çemberinin
-  izdüşümü (sahaya yatık elips), takım renginde.
+  izdüşümü (sahaya yatık elips), takım renginde; üzerinde dönen ışık ve dışa
+  yayılan dalga vardır (`app/tracking/player_ring.py`).
 - **Blok çizgileri** — topa sahip OLMAYAN takımın savunma hattı ve önündeki hat,
   hattaki oyuncuların genişliğinde sahaya yapışık çizgi; aradaki şerit ve mesafe.
 - **Pres vurgusu** — topa 5 m içindeki savunan oyuncuların halkası vurgulanır.
@@ -56,6 +57,7 @@ from app.tracking.person_filter import (
     inside_boundary,
 )
 from app.tracking.pitch_model import PITCH_LENGTH_M, PITCH_WIDTH_M, pitch_segments
+from app.tracking.player_ring import draw_ring
 
 PRESS_NEAREST_MAX_M = 3.0    # pres: en yakın savunan ≤ 3 m ...
 PRESS_MIN_PLAYERS = 2        # ... ve 5 m içinde en az 2 savunan
@@ -684,25 +686,21 @@ def scaled(marks: list[Mark], factor: float) -> list[Mark]:
             for m in marks]
 
 
-def render(bgr: np.ndarray, marks: list[Mark]) -> None:
-    """Çizim öğelerini kareye yerinde uygular (yarı saydam dolgular tek geçişte)."""
+def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0) -> None:
+    """Çizim öğelerini kareye yerinde uygular. `seconds` (video saati) halka animasyonunu ilerletir."""
     import cv2
 
-    fill = bgr.copy()
-    for m in marks:
-        pts = np.rint(m.points).astype(np.int32) if m.points else None
-        if m.kind == "band":
+    bands = [np.rint(m.points).astype(np.int32) for m in marks if m.kind == "band"]
+    if bands:
+        fill = bgr.copy()
+        for pts in bands:
             cv2.fillPoly(fill, [pts], (235, 235, 235))
-        elif m.kind == "ring":
-            color = EMPHASIS_COLOR if m.emphasis else TEAM_COLORS.get(m.team, TEAM_COLORS[None])
-            cv2.fillPoly(fill, [pts], color)
-    cv2.addWeighted(fill, 0.35, bgr, 0.65, 0, dst=bgr)
+        cv2.addWeighted(fill, 0.35, bgr, 0.65, 0, dst=bgr)
     scale = max(1, bgr.shape[1] // 960)
     for m in marks:
         if m.kind == "ring":
             color = EMPHASIS_COLOR if m.emphasis else TEAM_COLORS.get(m.team, TEAM_COLORS[None])
-            cv2.polylines(bgr, [np.rint(m.points).astype(np.int32)], True, color,
-                          (2 if m.emphasis else 1) * scale, cv2.LINE_AA)
+            draw_ring(bgr, np.array(m.points), color, seconds, emphasis=m.emphasis)
         elif m.kind == "line":
             cv2.polylines(bgr, [np.rint(m.points).astype(np.int32)], False, (245, 245, 245), 2 * scale, cv2.LINE_AA)
         elif m.kind == "ball":
