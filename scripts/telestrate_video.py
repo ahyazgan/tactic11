@@ -193,7 +193,8 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
             if (bgr.shape[1], bgr.shape[0]) != size:
                 # önce küçült, sonra çiz: 4K karede çizmek gerçek zamanın ~3 katı sürüyordu
                 bgr = cv2.resize(bgr, size, interpolation=cv2.INTER_AREA)
-            render(bgr, scaled(marks, factor))
+            # saat maç dakikasından: canlıda ardışık segmentlerde animasyon kesilmez
+            render(bgr, scaled(marks, factor), offset * 60.0 + t)
             sink.write(bgr)
             written += 1
             if keep_marks:

@@ -257,3 +257,4 @@
 - [x] Geçiş anları kapısı KALDI: karelerden top kaybı kesinliği %17,5 (şart %60); kurulmadı. Aynı ölçüm dosyası.
 - [x] Sahiplik alanı pencere çoğunluğu (1,0 sn) ölçüt KALDI: kayıp kesinliği %34,9 (şart %60), duyarlılık %52,4; yöntem elendi. docs/measurements/frame-possession-window-vs-gt.json. Sonraki aday sahiplik kaynağı top-oyuncu temasından değil olay verisinden/gerçek kulüp videosundan gelmeli.
 - [x] Rakip raporu: `perspective=scout` PDF'i ("İzlenen / Karşısındaki", raporun sayılarından "Nasıl oynuyor" notları) + arayüzde "Rakip analizi" kutusu. Notlar yeni ölçüm değil; çok maçlı rakip profili yok.
+- [x] Oyuncu kutusu yerine ayak altında animasyonlu halka: telestrasyon (canlı dahil) ve ürün önizlemesi; 132877 gündüz görüntüsünde doğrulandı. docs/OTOMATIK-TELESTRASYON.md
