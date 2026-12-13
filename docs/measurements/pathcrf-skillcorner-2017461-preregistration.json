@@ -1,0 +1,33 @@
+{
+ "status": "frozen_before_any_pathcrf_run_on_this_match",
+ "written": "2026-12-13; PathCRF bu maçta hiç çalıştırılmadan önce",
+ "decided_by": "Kullanıcı 'Evet dene' dedi (2026-12-13); kural, veri ve şartlar Claude'un",
+ "question": "PathCRF (topu görmeden, yalnız oyuncu konumlarından sahiplik yolu çıkaran model) SkillCorner 2017461'de bizim pas motorumuzdan daha çok pası, kesinliği bozmadan buluyor mu?",
+ "candidate": {
+  "repo": "https://github.com/hyunsungkim-ds/pathcrf (MPL-2.0), commit main 2026-06-08",
+  "weights": "saved/140/model/state_dict_best.pt (Dynamic Masked CRF, Sportec/DFL ile eğitilmiş; bu maçı hiç görmedi). weights_only=True ile yüklenir.",
+  "settings": "Depo varsayılanları, ayar taraması yok: evaluate.py ile aynı çağrı (use_crf, decode indep, correct_episode_lasts, window 10 sn, skip_red_phases) ve postprocess.detect_events min_dur 10."
+ },
+ "data": {
+  "match": "SkillCorner opendata 2017461 (MIT), tracking_extrapolated: 40.404 kare (10 fps) 22 oyuncunun hepsiyle",
+  "conversion": "Merkez orijinli metre -> 0..105 x 0..68; 10 fps -> 25 fps doğrusal ara değer (eğitim önişlemesiyle aynı hız/ivme süzgeçleri için); 22 oyunculu kareler 'alive' sayılır, ara >= 5 kare yeni bölüm. Top konumu modele verilmez.",
+  "seen_before": "Maç bizim motorumuzun regresyon ölçümünde kullanıldı; PathCRF çıktısı görülmedi ve hiçbir PathCRF ayarı bu maça göre seçilmedi."
+ },
+ "metric": "scripts/audit_skillcorner_passes.py strict_matches, değişmeden: iki oyuncu kimliği, iki uç ±3 sn, tamamlandı/kesildi türü, referans bir kez. PathCRF 'kick' olayı -> pas: atan = player_id, alan = receiver_id (oyuncuysa ve atandan farklıysa), kalkış = kick karesi, varış = sonraki olay karesi, tamamlandı = aynı takım.",
+ "baseline": "Aynı betikle bugünkü main üzerinde yeniden hesaplanır (kayıtlı: 380 aday, 215 eşleşme, kesinlik 0,566, duyarlılık 0,261).",
+ "primary_gates": {
+  "recall_gain": ">= +0,05 (PathCRF - bizim)",
+  "precision_drop": "<= 0,02 (bizim - PathCRF)"
+ },
+ "secondary_reported_not_decisive": "Birleşim (bizim + PathCRF) kesinlik/duyarlılık; yalnız PathCRF'in bulduğu eşleşmeler; top görünmeyen karelerde eşleşme payı; çıkarım süresi.",
+ "expectation_declared": "Makalede sağlayıcı değişince olay F1 %49'a düşüyor; yayından çıkarılmış ve kamera dışında tahmin edilen (extrapolated) konumlar daha gürültülü. Geçmemesi daha olası.",
+ "decision": {
+  "if_all_pass": "PathCRF ürüne bağlanmak üzere ayrı bir işe aday olur (canlı/video yolu ayrı ölçülür). Bu ölçüm ürüne kod eklemez.",
+  "if_any_fails": "PathCRF bu haliyle eklenmez; bu maçta başka ayar denenmez. Ölçüm betiği ve sonuç kayıt için kalır."
+ },
+ "limits": [
+  "Tek maç, tek sağlayıcı; referans ve bizim motorun sahiplik aktörleri aynı sağlayıcıdan (bizim motor topu tutanı hazır alıyor, PathCRF almıyor: karşılaştırma bizim lehimize)",
+  "Extrapolated konumlar kamera dışındaki oyuncular için SkillCorner tahminidir",
+  "10->25 fps ara değer eğitim verisinin gerçek 25 fps ölçümüne eşit değildir"
+ ]
+}
