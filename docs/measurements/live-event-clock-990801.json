@@ -1,0 +1,131 @@
+{
+ "measured": "2026-12-13, RTX 5060 8 GB, SoccerTrack v2 132877 gündüz kesiti (20:00-25:00) HTTP akışı olarak (ffmpeg -re -listen, mpegts); canli_mac --camera static --keep-up --telestration --roster; match 990801",
+ "detector_note": "worktree'de ince ayarlı ağırlık yoktu → COCO ön-eğitimli medium (ürünün değil); segment 30 sn → ~230 sn, bu yüzden 10 segmentten 3'ü işlendi",
+ "truth": "ffmpeg -progress out_time_us, 2 sn'de bir okunan duvar saatiyle",
+ "operator": "benzetim: 20 sn'de bir olay, panelin saatiyle (_stream_minute_now) − 1,5 sn; gerçek operatör gecikmesi ölçülmedi",
+ "clock_error_new": {
+  "n": 144,
+  "median_s": 0.22,
+  "mean_abs_s": 1.51,
+  "min_s": -25.32,
+  "max_s": 0.49
+ },
+ "clock_error_old_stream_minute": {
+  "n": 144,
+  "median_s": -14.87,
+  "mean_abs_s": 12.87,
+  "min_s": -25.33,
+  "max_s": 0.17
+ },
+ "clock_note": "min -25 sn her iki yöntemde ilk segment kapanmadan (11 örnek, ilk ~22 sn) — o sürümde saat eskiye düşüyordu; sonraki commit ilk segmentin oluşturma zamanını kullanır: oluşturma gerçek başlangıçtan 2,72 sn sonra, segment kapanışları gerçekten -0,05..-0,25 sn",
+ "events": [
+  {
+   "minute": 20.7832,
+   "kind": "pas",
+   "clock_error_s": 0.01,
+   "segment": null
+  },
+  {
+   "minute": 21.1234,
+   "kind": "orta",
+   "clock_error_s": 0.34,
+   "segment": null
+  },
+  {
+   "minute": 21.4595,
+   "kind": "şut",
+   "clock_error_s": 0.39,
+   "segment": null
+  },
+  {
+   "minute": 21.7957,
+   "kind": "top kazandı",
+   "clock_error_s": 0.44,
+   "segment": null
+  },
+  {
+   "minute": 22.1314,
+   "kind": "faul",
+   "clock_error_s": 0.43,
+   "segment": null
+  },
+  {
+   "minute": 22.4681,
+   "kind": "top kaybetti",
+   "clock_error_s": -0.01,
+   "segment": null
+  },
+  {
+   "minute": 22.804,
+   "kind": "pas",
+   "clock_error_s": 0.06,
+   "segment": null
+  },
+  {
+   "minute": 23.1405,
+   "kind": "orta",
+   "clock_error_s": 0.13,
+   "segment": null
+  },
+  {
+   "minute": 23.4767,
+   "kind": "şut",
+   "clock_error_s": 0.18,
+   "segment": null
+  },
+  {
+   "minute": 23.7794,
+   "kind": "top kazandı",
+   "clock_error_s": 0.31,
+   "segment": "seg_0007_m23.500",
+   "caption_frames": 100,
+   "caption_start_offset_s": 0.04,
+   "caption_seconds": 3.96,
+   "post_to_video_s": 272.3
+  },
+  {
+   "minute": 24.1165,
+   "kind": "faul",
+   "clock_error_s": 0.41,
+   "segment": null
+  },
+  {
+   "minute": 24.4536,
+   "kind": "top kaybetti",
+   "clock_error_s": 0.04,
+   "segment": null
+  },
+  {
+   "minute": 24.7897,
+   "kind": "pas",
+   "clock_error_s": 0.08,
+   "segment": "seg_0009_m24.500",
+   "caption_frames": 100,
+   "caption_start_offset_s": 0.02,
+   "caption_seconds": 3.96,
+   "post_to_video_s": 399.0
+  }
+ ],
+ "events_total": 13,
+ "events_in_processed_segments": 2,
+ "segments": {
+  "seg_0000_m20.000": {
+   "first": 20.0,
+   "last": 20.496,
+   "written_wall": 1797180966.5589905,
+   "captions": 0
+  },
+  "seg_0007_m23.500": {
+   "first": 23.5,
+   "last": 23.996,
+   "written_wall": 1797181169.2357447,
+   "captions": 166
+  },
+  "seg_0009_m24.500": {
+   "first": 24.5,
+   "last": 24.996,
+   "written_wall": 1797181356.5639122,
+   "captions": 131
+  }
+ }
+}

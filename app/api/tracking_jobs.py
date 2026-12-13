@@ -653,7 +653,10 @@ def _live_tele_dir(match_id: int) -> Path:
 
 # canli_mac'in status.json'undan yalnız bunlar yanıta geçer
 LIVE_STATUS_FIELDS = {"updated": str, "stream_minute": float, "processed_minute": float, "lag_seconds": float,
-                      "skipped_segments": int, "keep_up": bool, "source_ended": bool}
+                      "skipped_segments": int, "keep_up": bool, "source_ended": bool,
+                      "clock_minute": float, "clock_at": str}
+LIVE_STATUS_OPTIONAL = {"clock_minute", "clock_at"}  # eski canli_mac yazmaz
+CLOCK_STALE_S = 90.0  # son kapanan segmentten bu kadar sonra yenisi yoksa akış durmuş sayılır
 
 
 def _live_status(match_id: int) -> dict[str, Any] | None:
@@ -672,7 +675,7 @@ def _live_status(match_id: int) -> dict[str, Any] | None:
             out[key] = float(value)
         elif kind is not float and isinstance(value, kind) and (kind is bool or not isinstance(value, bool)):
             out[key] = value
-    return out if len(out) == len(LIVE_STATUS_FIELDS) else None
+    return out if set(LIVE_STATUS_FIELDS) - LIVE_STATUS_OPTIONAL <= set(out) else None
 
 
 @router.get("/live/{match_id}/telestration", summary="Canlı telestrasyonun son segmenti")
@@ -723,16 +726,28 @@ def _live_dir(match_id: int) -> Path:
 
 
 def _stream_minute_now(match_id: int) -> float | None:
-    """Akışın şu anki maç dakikası: son durumdaki dakika + o andan beri geçen süre."""
+    """Akışın şu anki maç dakikası: saat çapası (`clock_minute` @ `clock_at`) + o andan beri geçen süre.
+
+    Çapa yoksa (eski `canli_mac`) gecikme göstergesinin `stream_minute`'ı kullanılır; kamera
+    akışında o, açık segment yüzünden 0–30 sn kayar.
+    """
     status = _live_status(match_id)
     if status is None or status["source_ended"]:
         return None
+    if "clock_at" in status:   # yeni canli_mac: çapa yoksa ("") saat de yok
+        if "clock_minute" not in status:
+            return None
+        minute, stamp, stale_s = status["clock_minute"], status["clock_at"], CLOCK_STALE_S
+    else:
+        minute, stamp, stale_s = status["stream_minute"], status["updated"], None
     try:
-        updated = datetime.fromisoformat(status["updated"])
+        at = datetime.fromisoformat(stamp)
     except ValueError:
         return None
-    elapsed = max(0.0, (datetime.now(UTC) - updated).total_seconds())
-    return float(status["stream_minute"]) + elapsed / 60.0
+    elapsed = max(0.0, (datetime.now(UTC) - at).total_seconds())
+    if stale_s is not None and elapsed > stale_s:
+        return None
+    return float(minute) + elapsed / 60.0
 
 
 def _events_payload(match_id: int) -> dict[str, Any]:

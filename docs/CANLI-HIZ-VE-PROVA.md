@@ -78,6 +78,39 @@ sıfırlanır: aynı beş segment yeniden işlendiğinde sıfırlama yalnız ü�
 ardışık 10→11'de olmadı. Bedeli segment başında 9–33 karelik (~1 sn) "sahiplik
 bekleniyor" süresi; karşılığında 1,5 dk önceki sahiplik ve hat yeni resme karışmıyor.
 
+## 4. Olay işaretleme saati ve alt yazı (13 Aralık 2026)
+
+Soru: operatör panelden olay işaretlediğinde dakika doğru mu, alt yazı videoda doğru
+anda mı çıkıyor? Gündüz kesiti (SoccerTrack v2 132877, 20:00–25:00) bu kez **akış**
+olarak verildi (`ffmpeg -re ... -listen 1 http://…/live.ts`), çünkü kamera/akış yolu
+dosya provasından farklı saat kullanıyor. Gerçek akış saati ffmpeg'in `-progress`
+çıktısından okundu; bir benzetim betiği 20 sn'de bir olay işaretledi
+(`docs/measurements/live-event-clock-990801.json`).
+
+| | Eski (gecikme göstergesinin dakikası) | Yeni (son kapanan segmente bağlı) |
+|---|---|---|
+| Saat hatası, medyan | −14,9 sn | +0,2 sn |
+| Ortalama mutlak hata | 12,9 sn | 1,5 sn (açılış dahil) |
+| 13 olayın dakika hatası | — | en çok 0,44 sn |
+
+- Kusur: akışta dakika yazılan segment sayısından geliyordu; açık segment sayılmadığı
+  için olay 0–30 sn erken damgalanıyordu. Dosya provası duvar saati kullandığından
+  görünmüyordu. Düzeltme: `canli_mac` `clock_minute`/`clock_at` yazar (son kapanan
+  segmentin bitişi; ilk segment kapanmadan onun oluşturma zamanı), API olay saatini
+  ondan sürer, 90 sn yeni segment gelmezse saat vermez.
+- Segment kapanışları gerçek akışla −0,05…−0,25 sn tuttu; ilk segmentin oluşturma
+  zamanı başlangıçtan 2,7 sn sonra (ilk 30 sn'de saat ~3 sn geride kalır).
+- İşlenen segmentlere düşen 2 olayın alt yazısı olay dakikasından 0,02–0,04 sn sonra
+  başladı ve 4 sn kaldı.
+- **Bulgu:** `--keep-up` atladığı segmentlerdeki olayların alt yazısı videoda hiç
+  görünmez (bu provada 13 olaydan 11'i; olaylar panel listesinde ve dosyada durur).
+  Bu prova ürün dışı COCO dedektörüyle koştu (segment ~230 sn), bu yüzden atlama
+  normalden fazlaydı; ürün ayarıyla kapsama ~%42 ölçülmüştü (§3). İşaretlemeden
+  videoya geçen süre burada 272–399 sn; ürün ayarında ~2 dk beklenir (ölçülmedi).
+- Ölçülmeyen: gerçek operatörün tuşa basma gecikmesi (1,5 sn varsayımı), gerçek
+  kamera/RTSP (yerel HTTP akışıyla benzetildi), Linux'ta ilk segment (oluşturma
+  zamanı yoksa ilk 30 sn saat verilmez).
+
 ## Sınırlar
 
 - Tek GPU (RTX 5060 8 GB), tek maç, sabit panorama kamerası. Daha güçlü GPU ya da

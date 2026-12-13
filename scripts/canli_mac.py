@@ -75,7 +75,8 @@ eşit değildir.
 Her turda ölçülen gecikme `status.json` olarak da yazılır (akış ve işlenen dakika,
 gecikme, atlanan segment, kaynak bitti mi, yazılma zamanı). API bunu canlı
 telestrasyon yanıtına ekler; panel kartı koçun gördüğü resmin kaç saniye eski
-olduğunu gösterir.
+olduğunu gösterir. `clock_minute` + `clock_at` olay işaretleme saatidir: kamera ve
+akışta son kapanan segmentin bitişine bağlanır (bkz. `stream_clock`).
 
 ## Kalibrasyon ön kontrolü (`--telestration`)
 
@@ -406,12 +407,40 @@ def check_database(ingest_python: str, database_url: str | None, timeout_s: floa
     return lines[-1] if lines else f"çıkış kodu {proc.returncode}"
 
 
-def write_status(watch: Path, lat: Latency, *, skipped: int, keep_up: bool, source_ended: bool) -> None:
+def stream_clock(seg_dir: Path, *, start_minute: float, segment_seconds: float,
+                 elapsed_seconds: float | None, now: float) -> tuple[float, float] | None:
+    """Olay işaretleme saati: (maç dakikası, o dakikanın duvar saati, epoch sn).
+
+    Dosya provasında akış duvar saatiyle ilerler. Kamera/akışta duvar saati
+    bilinmez; yazılan segment sayısı da yanlış olur (açık segment ya sayılır ya
+    sayılmaz → 0–30 sn kayma). Bunun yerine son KAPANAN segmentin bitişi kullanılır:
+    ffmpeg onu kapattığında akış tam `(n kapalı) × segment` noktasındaydı, o an da
+    dosyanın değişme zamanıdır. Okuyucu aradaki süreyi duvar saatinden ekler.
+    """
+    if elapsed_seconds is not None:
+        return start_minute + elapsed_seconds / 60.0, now
+    closed = closed_segments(seg_dir, source_ended=False)
+    if closed:
+        return start_minute + len(closed) * segment_seconds / 60.0, (seg_dir / closed[-1]).stat().st_mtime
+    # ilk segment henüz kapanmadı: açıldığı an akışın başıdır (oluşturma zamanı; yalnız
+    # Windows/macOS'ta bilinir — yoksa saat verilmez, operatör dakikayı yazar)
+    first = seg_dir / "seg_0000.mp4"
+    born = getattr(first.stat(), "st_birthtime", None) if first.is_file() else None
+    return None if born is None else (start_minute, float(born))
+
+
+def write_status(watch: Path, lat: Latency, *, skipped: int, keep_up: bool, source_ended: bool,
+                 clock: tuple[float, float] | None = None) -> None:
     """Paneldeki gecikme göstergesi için durum; okuyucu yarım dosya görmesin diye geçici dosya + yer değiştirme."""
     payload = {"updated": datetime.now(UTC).isoformat(timespec="seconds"),
                "stream_minute": lat.stream_minute, "processed_minute": lat.processed_minute,
                "lag_seconds": lat.lag_seconds, "skipped_segments": skipped, "keep_up": keep_up,
                "source_ended": source_ended}
+    if clock is not None:
+        payload["clock_minute"] = round(clock[0], 4)
+        payload["clock_at"] = datetime.fromtimestamp(clock[1], UTC).isoformat(timespec="milliseconds")
+    else:
+        payload["clock_at"] = ""  # saat yok: panel eski kaba dakikaya düşmesin, dakika elle girilsin
     tmp = watch / "status.json.tmp"
     tmp.write_text(json.dumps(payload), encoding="utf-8")
     os.replace(tmp, watch / "status.json")
@@ -763,7 +792,11 @@ def main() -> int:
                           elapsed_seconds=elapsed, source_ended=source_ended)
             print(f"[canlı] işlenen dk {lat.processed_minute:.1f} · akış dk {lat.stream_minute:.1f} "
                   f"· gecikme {lat.lag_seconds:.0f} sn", flush=True)
-            write_status(watch, lat, skipped=skipped_total, keep_up=args.keep_up, source_ended=source_ended)
+            tag_clock = None if source_ended else stream_clock(
+                seg_dir, start_minute=args.start_minute, segment_seconds=args.segment_seconds,
+                elapsed_seconds=elapsed, now=time.time())
+            write_status(watch, lat, skipped=skipped_total, keep_up=args.keep_up, source_ended=source_ended,
+                         clock=tag_clock)
             if caught_up:
                 if tele_proc is not None and tele_proc.poll() is None and _telestration_backlog(watch):
                     print(f"[canlı] telestrasyon bekleniyor: {_telestration_backlog(watch)} segment", flush=True)
