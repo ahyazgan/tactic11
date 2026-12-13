@@ -254,6 +254,7 @@ yaklaşık yarısı bulunmuyor). Sonuç: `docs/measurements/telestration-min-pla
 - Yalnız sabit kalibrasyon. Kare başına kalibrasyonla işlenen hareketli kamera
   karelerin kendi homografisini çıktıya yazmadığı için desteklenmez.
 - Blok eşikleri sezgiseldir; etiketli faz verisiyle ayarlanmadı.
+- Etiketin altındaki "Blok boyu · genişlik" satırı (`team_shape`): boy = en geri hattan en ileri savunan oyuncuya, genişlik = enine yayılım; kaleci ve taç çizgisine kırpılmış noktalar (saha dışındaki kişi) düşülür. 132877 gündüz kesitinde y=68'deki tek kenar noktası genişliği 30 → 62 m'ye çıkarıyordu, düşürülünce 30–41 m. Görünmeyen oyuncu (kadraj dışı) boyu/genişliği olduğundan küçük gösterir; takıma yanlış atanmış kişi (ör. hakem) büyütür. GT ile ölçülmedi.
 - Etiketteki hat mesafesi savunma hattının kendi kale çizgisine uzaklığıdır (tam metre); ölçülen hat hatası medyan ~4–6 m olduğundan sayı bu kadar oynayabilir. Mesafe yalnız o karenin ölçümü gösterilen etiketle aynı takımı ve aynı bloğu anlatıyorsa yazılır (etiket 1 sn gecikmeyle değişirken eski blok yanında yeni mesafe çıkmasın diye). Takım adları `--home-name/--away-name` ile verilir; verilmezse "Ev sahibi/Deplasman".
 - Doğruluğu sınırlayan sırayla: savunan takımdaki karşılıksız tespitler
   (hayalet/sapmış konum), takım ataması, tespit kapsaması. Üçü de takip/tespit

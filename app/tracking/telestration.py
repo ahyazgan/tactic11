@@ -15,6 +15,9 @@ hattına dokunmadan hem kayıtlı videoda hem canlı segmentlerde çalışır.
   adı, savunma hattının kendi kalesine uzaklığından blok, top çevresindeki baskıdan
   pres ve o anki (yumuşatılmış) hat mesafesi. Blok/pres 1 sn kararlılıkla değişir,
   mesafe her karede güncellenir.
+- **Şekil satırı** — etiketin altında "Blok boyu 32 m · genişlik 41 m": savunan
+  takımın en geri hattından en ileri oyuncusuna uzunluğu ve enine yayılımı
+  (kaleci düşülür; `team_shape`). Mesafeyle aynı koşulda yazılır.
 
 İzdüşüm: homografide kapalı biçimde ters; TPS'de ileri modelin sayısal tersi,
 yalnız destek bölgesinde (bkz. `_Projector`).
@@ -452,6 +455,29 @@ def label_caption(label: str, team_name: str | None, depth_m: float | None) -> s
     return " · ".join(parts)
 
 
+def team_shape(points: list[tuple[float, float]], back_line_m: float,
+               pitch_width_m: float = PITCH_WIDTH_M) -> tuple[float, float] | None:
+    """Savunan takımın (kendi kalesine uzaklık, y) noktalarından (boy, genişlik) m.
+    Taç çizgisine kırpılmış noktalar (saha dışındaki kişi: kenar hakemi, yedek) düşülür:
+    132877'de y=68'deki tek nokta genişliği 30 → 62 m'ye çıkarıyordu. İzole en derin tek
+    oyuncu kaleci sayılıp düşülür (`_lines` kuralı); boy = en ileri oyuncu − en geri hat,
+    genişlik = enine yayılım. İki oyuncudan azsa None."""
+    pts = sorted((d, y) for d, y in points if EDGE_M < y < pitch_width_m - EDGE_M)
+    if len(pts) >= 2 and pts[1][0] - pts[0][0] > LINE_CLUSTER_GAP_M:
+        pts = pts[1:]
+    if len(pts) < 2:
+        return None
+    ys = [y for _d, y in pts]
+    return max(0.0, pts[-1][0] - back_line_m), max(ys) - min(ys)
+
+
+EDGE_M = 0.5  # taç çizgisine bu kadar yakın nokta kırpılmış sayılır
+
+
+def shape_caption(length_m: float, width_m: float) -> str:
+    return f"Blok boyu {length_m:.0f} m · genişlik {width_m:.0f} m"
+
+
 class Telestrator:
     """Kare kare çizim üretir; yön, sahiplik ve etiket için kısa geçmiş tutar."""
 
@@ -482,6 +508,7 @@ class Telestrator:
         # direction | players | lines) veya "drawn"; iddia tekrarlanabilir olsun diye.
         self.gate_counts: Counter[str] = Counter()
         self._line_state: list[Line] = []
+        self._shape_state: tuple[float, float] | None = None
         # Son karenin ölçümleri (değerlendirme ve panel için): çizilmeme nedeni,
         # savunan takım, yumuşatılmış hatlar, presçi sayısı.
         self.last_gate: str | None = None
@@ -595,9 +622,14 @@ class Telestrator:
                     if near[0][0] <= PRESS_NEAREST_MAX_M and len(close) >= PRESS_MIN_PLAYERS:
                         pressers = set(close)
                 candidate = block_label(lines[0].depth, bool(pressers))
+                shape = team_shape([((xy[0] if direction > 0 else L - xy[0]), xy[1])
+                                    for xy in team_pts.values()], lines[0].depth, proj.calib.pitch_width_m)
+                prev_shape, a = self._shape_state, self._alpha
+                self._shape_state = shape if shape is None or prev_shape is None else (
+                    a * shape[0] + (1 - a) * prev_shape[0], a * shape[1] + (1 - a) * prev_shape[1])
                 out += self._block_marks(proj, proj.calib, direction, lines, defending)
         if gate is not None:
-            self._line_state = []
+            self._line_state, self._shape_state = [], None
         self.gate_counts[gate or "drawn"] += 1
         self.last_gate, self.last_defending = gate or "drawn", defending
         self.last_lines, self.last_pressers = list(self._line_state), len(pressers)
@@ -619,6 +651,8 @@ class Telestrator:
             name = None if self.label_team is None else self.team_names[self.label_team]
             out.append(Mark("label", (), team=self.label_team, text=label,
                             caption=label_caption(label, name, depth)))
+            if agrees and self._shape_state is not None:
+                out.append(Mark("shape", (), team=self.label_team, text=shape_caption(*self._shape_state)))
         return out
 
     def _projector(self, calib: PitchCalibration | None) -> _Projector | None:
@@ -750,3 +784,6 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPa
             else:
                 _pill(bgr, m.caption or m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12)), 22 * scale,
                       accent=colors.get(m.team))
+        elif m.kind == "shape" and m.text:
+            # ana etiketin hemen altında, daha küçük
+            _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12) + 40 * scale), 15 * scale)

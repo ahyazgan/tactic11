@@ -261,3 +261,4 @@
 - [x] PathCRF (dış model, topu görmeden pas) SkillCorner 2017461 ön kayıtlı sınavı KALDI, eklenmedi: duyarlılık 0,261 → 0,451 (+0,19, şart +0,05 geçti) ama kesinlik 0,566 → 0,360 (şart en çok −0,02). Birleşim 0,306/0,525. Bu maçta başka ayar denenmeyecek — docs/measurements/pathcrf-skillcorner-2017461-result.json
 - [x] Halka rengi forma renginden (videodan, `KitPalette`); örnek yetersiz ya da formalar benzerse sabit yeşil/kırmızı. 132877 gündüz kesitinde beyaz/mavi doğru, ek yük ≤1,5 ms/kare. docs/OTOMATIK-TELESTRASYON.md
 - [x] Faz etiketine savunan takımın adı ve hat mesafesi ("Deplasman · Alçak blok · hat 20 m"); mesafe yalnız etiketle tutarlıysa. 132877 gündüz kesitinde doğrulandı. docs/OTOMATIK-TELESTRASYON.md
+- [x] Faz etiketinin altına savunan takımın blok boyu ve genişliği; taça kırpılmış kenar kişisi düşülür (132877'de 62 m sıçraması giderildi). docs/OTOMATIK-TELESTRASYON.md

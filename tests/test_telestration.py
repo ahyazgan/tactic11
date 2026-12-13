@@ -21,7 +21,9 @@ from app.tracking.telestration import (
     label_caption,
     render,
     scaled,
+    shape_caption,
     spots_from_frame,
+    team_shape,
 )
 
 # saha metresi → görüntü pikseli (hafif perspektif)
@@ -172,6 +174,20 @@ def test_label_caption_hides_distance_while_block_change_settles() -> None:
     marks = t.marks(deeper, BALL, calib())
     # etiket henüz değişmedi; bu karenin 20 m'si eski "Orta blok" ile yan yana yazılmaz
     assert [m.caption for m in marks if m.kind == "label" and not m.points] == ["Deplasman · Orta blok · pres"]
+
+
+def test_team_shape_drops_keeper_and_measures_length_width() -> None:
+    pts = [(2.0, 34.0), (35.0, 10.0), (35.0, 58.0), (47.5, 34.0), (65.0, 25.0)]
+    assert team_shape(pts, 35.0) == (30.0, 48.0)  # kaleci (2 m) düşüldü
+    assert team_shape([(2.0, 34.0)], 35.0) is None
+    assert team_shape([*pts, (50.0, 68.0)], 35.0) == (30.0, 48.0)  # taça kırpılmış kişi düşüldü
+    assert shape_caption(30.4, 47.6) == "Blok boyu 30 m · genişlik 48 m"
+
+
+def test_shape_line_follows_label() -> None:
+    marks = run(Telestrator(fps=5), calib())
+    # sahne: hat x=70 (35 m), en ileri forvet x=40 (65 m) → boy 30 m; y 10–58 → 48 m
+    assert [m.text for m in marks if m.kind == "shape"] == ["Blok boyu 30 m · genişlik 48 m"]
 
 
 def test_scaled_keeps_caption() -> None:
