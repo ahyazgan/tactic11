@@ -12,7 +12,10 @@ test: `tests/test_telestration.py`.
 | Blok çizgileri + şerit | savunan takımın x-boşluk hatları (8 m, ≥3 oyuncu) | hattaki oyuncuların genişliğinde, ±3 m |
 | Hatlar arası mesafe | iki hattın derinlik farkı | "13 m" gibi, şeridin ortasında |
 | Pres vurgusu | topa ≤5 m savunanlar (en yakın ≤3 m, ≥2 oyuncu) | halka kırmızı ve kalın |
-| Faz etiketi | savunma hattının kendi kalesine uzaklığı: <30 alçak, 30–45 orta, üstü yüksek | "Deplasman · Orta blok · pres · hat 38 m": savunan takımın adı ve renk noktası, blok, o anki hat mesafesi; blok ≥1 s kararlıysa değişir |
+| Faz etiketi | savunma hattının kendi kalesine uzaklığı: <30 alçak, 30–45 orta, üstü yüksek | "Deplasman · Orta blok · pres 3 oyuncu · hat 38 m": savunan takımın adı ve renk noktası, blok, pres eden sayısı, o anki hat mesafesi; blok ≥1 s kararlıysa değişir |
+| Pres eden sayısı | topa ≤5 m savunanlar, son 1 sn'nin (pres olan karelerin) medyanı | yalnız etikette "pres" varken ve bu karenin ölçümü etiketle uyuşuyorken |
+| Maç ortalaması | savunan takımın bu maçtaki hat derinliği ortalaması (çizilen kareler) | "Maç ortalamasından 8 m geride": en az 60 sn geçmiş, fark ≥6 m; canlıda segment atlansa da korunur |
+| Hücum oku | top sahibi takımın yönü, orta çizgi ±6 m, taç çizgisine 4 m içeride | top sahibi takımın renginde; izdüşüm desteklenmeyen yerde çizilmez |
 
 Savunan takım: karenin `possession_team_external_id` alanının 1 sn çoğunluğu.
 Hücum yönü: operatör (`--home-attack x+|x-`) ya da `space_map.infer_attack_direction`.
@@ -256,6 +259,7 @@ yaklaşık yarısı bulunmuyor). Sonuç: `docs/measurements/telestration-min-pla
 - Blok eşikleri sezgiseldir; etiketli faz verisiyle ayarlanmadı.
 - Etiketin altındaki "Blok boyu · genişlik" satırı (`team_shape`): boy = en geri hattan en ileri savunan oyuncuya, genişlik = enine yayılım; kaleci ve taç çizgisine kırpılmış noktalar (saha dışındaki kişi) düşülür. 132877 gündüz kesitinde y=68'deki tek kenar noktası genişliği 30 → 62 m'ye çıkarıyordu, düşürülünce 30–41 m. Görünmeyen oyuncu (kadraj dışı) boyu/genişliği olduğundan küçük gösterir; takıma yanlış atanmış kişi (ör. hakem) büyütür. GT ile ölçülmedi.
 - Etiketteki hat mesafesi savunma hattının kendi kale çizgisine uzaklığıdır (tam metre); ölçülen hat hatası medyan ~4–6 m olduğundan sayı bu kadar oynayabilir. Mesafe yalnız o karenin ölçümü gösterilen etiketle aynı takımı ve aynı bloğu anlatıyorsa yazılır (etiket 1 sn gecikmeyle değişirken eski blok yanında yeni mesafe çıkmasın diye). Takım adları `--home-name/--away-name` ile verilir; verilmezse "Ev sahibi/Deplasman".
+- Pres sayısı, maç ortalaması ve hücum oku (13 Aralık 2026) GT ile doğrulanmadı. 132877 gündüz kesitinde (5 dk, `render_segment`) hücum oku çizilen her karede (3336/7495) çıktı. Ortalama satırı 516 karede çıktı: ilk kez 204. sn'de, çünkü 60 sn çizilmiş kare gerekiyor. "Maç ortalamasından 8–13 m geride" yazdı. Pres sayısı bu kesitte hiç çıkmadı, çünkü etikette "pres" hiç oluşmadı (topa yakın savunan + top tespiti birlikte nadir); yalnız birim testle doğrulandı. Eşikler (6 m, 60 sn) sezgisel; hat hatası medyan ~4–6 m olduğundan 6 m altı yazılmaz. Hücum oku hücum yönü kapısına bağlıdır: yön bilinmiyorsa (bu kesitte karelerin %55'i) çizilmez.
 - Doğruluğu sınırlayan sırayla: savunan takımdaki karşılıksız tespitler
   (hayalet/sapmış konum), takım ataması, tespit kapsaması. Üçü de takip/tespit
   tarafındadır (dondurulmuş kod); çizim katmanı ayarları bunları telafi etmedi.

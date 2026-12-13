@@ -33,6 +33,7 @@ from app.tracking.telestration import (
     INTERPOLATE_MAX_GAP_S,
     MAX_REPROJECTION_M,
     TEAM_NAMES,
+    DepthNorm,
     Mark,
     PlayerSpot,
     Telestrator,
@@ -153,6 +154,7 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
                    width: int = 1600, interpolate: bool = True, keep_marks: bool = False,
                    h264: bool = False, team_names: tuple[str, str] = TEAM_NAMES,
                    events: list[OperatorEvent] | None = None, roster: Roster | None = None,
+                   norm: DepthNorm | None = None,
                    ) -> tuple[dict, list[dict], Telestrator]:
     """Bir videoyu takip çıktısıyla telestrasyonlu yaz → (özet, kare başına öğeler, telestratör).
 
@@ -182,7 +184,7 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
         raise
     spots = [spots_from_frame(f, home, away, calib) for f in frames]
     plan = schedule(seconds, spots, [f.continuity_id for f in frames], src_fps, interpolate)
-    tele = tele or Telestrator(out_fps, home_attack, team_names=team_names)
+    tele = tele or Telestrator(out_fps, home_attack, team_names=team_names, norm=norm)
     before = dict(tele.gate_counts)
     log: list[dict] = []
     position = written = 0
