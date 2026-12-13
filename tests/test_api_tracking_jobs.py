@@ -515,6 +515,28 @@ def test_live_events_post_uses_stream_clock_and_roster(client, env):
     assert [e.kind for e in load(folder / "olaylar.jsonl")] == ["şut", "orta"]
 
 
+def test_live_events_clock_uses_segment_anchor(client, env):
+    from datetime import timedelta
+
+    folder = env / "live" / "990303"
+    folder.mkdir(parents=True)
+    now = datetime.now(UTC)
+
+    def status(clock_minute: float, clock_age_s: float) -> None:
+        # gecikme göstergesinin dakikası (13) bilerek farklı: saat çapası öncelikli
+        body = {"updated": now.isoformat(timespec="seconds"), "stream_minute": 13.0, "processed_minute": 11.0,
+                "lag_seconds": 120, "skipped_segments": 0, "keep_up": True, "source_ended": False,
+                "clock_minute": clock_minute,
+                "clock_at": (now - timedelta(seconds=clock_age_s)).isoformat(timespec="milliseconds")}
+        (folder / "status.json").write_text(json.dumps(body), encoding="utf-8")
+
+    status(12.5, 18.0)   # son segment 18 sn önce 12,5'te kapandı → şimdi ~12,8
+    clock = client.get("/tracking/live/990303/events").json()["clock_minute"]
+    assert 12.79 < clock < 12.82
+    status(12.5, 200.0)  # 200 sn yeni segment yok: akış durmuş, saat verilmez
+    assert client.get("/tracking/live/990303/events").json()["clock_minute"] is None
+
+
 def test_live_events_validation_and_undo(client, env):
     assert client.post("/tracking/live/990302/events", json={"team": 0, "kind": "uçuş", "minute": 1}).status_code == 422
     assert client.post("/tracking/live/990302/events", json={"team": 2, "kind": "orta", "minute": 1}).status_code == 422
