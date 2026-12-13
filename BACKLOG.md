@@ -259,3 +259,4 @@
 - [x] Rakip raporu: `perspective=scout` PDF'i ("İzlenen / Karşısındaki", raporun sayılarından "Nasıl oynuyor" notları) + arayüzde "Rakip analizi" kutusu. Notlar yeni ölçüm değil; çok maçlı rakip profili yok.
 - [x] Oyuncu kutusu yerine ayak altında animasyonlu halka: telestrasyon (canlı dahil) ve ürün önizlemesi; 132877 gündüz görüntüsünde doğrulandı. docs/OTOMATIK-TELESTRASYON.md
 - [x] PathCRF (dış model, topu görmeden pas) SkillCorner 2017461 ön kayıtlı sınavı KALDI, eklenmedi: duyarlılık 0,261 → 0,451 (+0,19, şart +0,05 geçti) ama kesinlik 0,566 → 0,360 (şart en çok −0,02). Birleşim 0,306/0,525. Bu maçta başka ayar denenmeyecek — docs/measurements/pathcrf-skillcorner-2017461-result.json
+- [x] Halka rengi forma renginden (videodan, `KitPalette`); örnek yetersiz ya da formalar benzerse sabit yeşil/kırmızı. 132877 gündüz kesitinde beyaz/mavi doğru, ek yük ≤1,5 ms/kare. docs/OTOMATIK-TELESTRASYON.md

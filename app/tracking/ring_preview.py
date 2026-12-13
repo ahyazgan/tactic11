@@ -13,17 +13,24 @@ import numpy as np
 
 from app.tracking import pipeline
 from app.tracking.calibration import PitchCalibration
-from app.tracking.player_ring import draw_ring, foot_ring
+from app.tracking.player_ring import KitPalette, draw_ring, foot_ring
 from app.tracking.telestration import TEAM_COLORS
 
 
 def draw_sample(bgr: np.ndarray, sample: pipeline.SampledObservation, team_by_track: dict[int, int | None],
-                factor: float) -> None:
-    """Bir gözlemi `factor` oranında küçültülmüş kareye çizer."""
+                factor: float, kits: KitPalette | None = None) -> None:
+    """Bir gözlemi `factor` oranında küçültülmüş kareye çizer; `kits` verilirse halkalar forma
+    renginde (örnekler çizimden önce bu kareden, kişi kutusunun gövde bandından alınır)."""
     import cv2
 
-    for tid, x1, y1, x2, y2, _conf in sorted(sample.persons, key=lambda p: p[4]):
-        color = TEAM_COLORS[pipeline.observed_team(sample, tid, team_by_track)]
+    persons = sorted(sample.persons, key=lambda p: p[4])
+    teams = {p[0]: pipeline.observed_team(sample, p[0], team_by_track) for p in persons}
+    if kits is not None and kits.sampling():
+        for tid, x1, y1, x2, y2, _conf in persons:
+            kits.observe(bgr, teams[tid], (x1 + x2) / 2 * factor, y2 * factor, (y2 - y1) * factor)
+    colors = kits.colors() if kits is not None else TEAM_COLORS
+    for tid, x1, y1, x2, y2, _conf in persons:
+        color = colors[teams[tid]]
         ring = foot_ring(x1 * factor, y1 * factor, x2 * factor, y2 * factor)
         draw_ring(bgr, ring, color, sample.seconds)
         at = (int(ring[:, 0].mean()) - 6, int(ring[:, 1].max()) + 12)
@@ -43,6 +50,7 @@ def write_preview(video_path: str | Path, samples: list[pipeline.SampledObservat
     by_frame_idx = {s.frame_idx: s for s in samples}
     writer = None
     size = (0, 0)
+    kits = KitPalette(TEAM_COLORS)
     fps = pipeline.preview_fps(float(pipeline.video_info(video_path)["fps"]), cfg)
     try:
         for _order, frame_idx, _seconds, rgb in pipeline.iter_video_frames(video_path, fps, cfg.max_seconds):
@@ -60,7 +68,7 @@ def write_preview(video_path: str | Path, samples: list[pipeline.SampledObservat
             if (width, bgr.shape[0]) != size:
                 bgr = cv2.resize(bgr, size, interpolation=cv2.INTER_AREA)
             if sample is not None:
-                draw_sample(bgr, sample, team_by_track, size[0] / width)
+                draw_sample(bgr, sample, team_by_track, size[0] / width, kits)
             writer.write(bgr)
     finally:
         if writer is not None:
