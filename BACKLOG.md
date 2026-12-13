@@ -262,3 +262,4 @@
 - [x] Halka rengi forma renginden (videodan, `KitPalette`); örnek yetersiz ya da formalar benzerse sabit yeşil/kırmızı. 132877 gündüz kesitinde beyaz/mavi doğru, ek yük ≤1,5 ms/kare. docs/OTOMATIK-TELESTRASYON.md
 - [x] Faz etiketine savunan takımın adı ve hat mesafesi ("Deplasman · Alçak blok · hat 20 m"); mesafe yalnız etiketle tutarlıysa. 132877 gündüz kesitinde doğrulandı. docs/OTOMATIK-TELESTRASYON.md
 - [x] Faz etiketinin altına savunan takımın blok boyu ve genişliği; taça kırpılmış kenar kişisi düşülür (132877'de 62 m sıçraması giderildi). docs/OTOMATIK-TELESTRASYON.md
+- [x] Operatör olay alt yazısı: scripts/olay_isaretle.py (e 7 o → "Beşiktaş · 7 Rafa Silva · orta"), canlı ve maç sonrası telestrasyona bağlı; otomatik tespit güvenilir olmadığı için. docs/OTOMATIK-TELESTRASYON.md

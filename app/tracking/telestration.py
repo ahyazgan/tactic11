@@ -102,7 +102,7 @@ _FONT_PATH = Path(__file__).resolve().parents[2] / "frontend/public/fonts/ibm-pl
 class Mark:
     """Tek çizim öğesi (görüntü pikseli). JSON'a `dataclasses.asdict` ile çevrilir."""
 
-    kind: str                                  # ring | line | band | label | ball
+    kind: str                                  # ring | line | band | label | shape | event | ball
     points: tuple[tuple[float, float], ...]
     team: int | None = None
     emphasis: bool = False
@@ -784,6 +784,10 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPa
             else:
                 _pill(bgr, m.caption or m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12)), 22 * scale,
                       accent=colors.get(m.team))
+        elif m.kind == "event" and m.text:
+            # operatörün işaretlediği olay: alt orta, takım renginde nokta
+            _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.88)), 20 * scale,
+                  accent=colors.get(m.team))
         elif m.kind == "shape" and m.text:
             # ana etiketin hemen altında, daha küçük
             _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12) + 40 * scale), 15 * scale)
