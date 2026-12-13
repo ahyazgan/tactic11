@@ -93,6 +93,10 @@ LINE_SMOOTHING = 0.35        # hat derinliği/aralığı için üstel yumuşatma
 LINE_SMOOTHING_PERIOD_S = 0.2
 INTERPOLATE_MAX_GAP_S = 0.6  # takip kareleri arası bundan uzunsa enterpolasyon yok (kopma)
 LINE_MARGIN_M = 3.0          # çizgi hattın uç oyuncularından bu kadar taşar
+PRESS_COUNT_WINDOW_S = 1.0   # pres eden oyuncu sayısı bu pencerenin medyanı (tek karelik sıçrama yazılmaz)
+NORM_MIN_S = 60.0            # takımın maç ortalaması ancak bu kadar çizilmiş kareden sonra gösterilir
+NORM_DIFF_M = 6.0            # ortalamadan fark bundan küçükse yazılmaz (hat hatası medyan ~4–6 m)
+ATTACK_ARROW_M = 6.0         # hücum oku orta çizginin iki yanına bu kadar uzanır
 TPS_INVERSE_MAX_RESIDUAL_M = 0.1  # sayısal ters, ileri dönüşümle bu kadar tutmalı
 
 _FONT_PATH = Path(__file__).resolve().parents[2] / "frontend/public/fonts/ibm-plex-sans/IBMPlexSans-SemiBold.woff2"
@@ -102,7 +106,7 @@ _FONT_PATH = Path(__file__).resolve().parents[2] / "frontend/public/fonts/ibm-pl
 class Mark:
     """Tek çizim öğesi (görüntü pikseli). JSON'a `dataclasses.asdict` ile çevrilir."""
 
-    kind: str                                  # ring | line | band | label | shape | event | ball
+    kind: str                                  # ring | line | band | label | shape | norm | attack | event | ball
     points: tuple[tuple[float, float], ...]
     team: int | None = None
     emphasis: bool = False
@@ -444,11 +448,14 @@ class TelestrationConfig:
             raise ValueError("geçersiz telestrasyon ayarı")
 
 
-def label_caption(label: str, team_name: str | None, depth_m: float | None) -> str:
+def label_caption(label: str, team_name: str | None, depth_m: float | None,
+                  pressers: int | None = None) -> str:
     """Ekrandaki etiket: savunan takım, blok (· pres) ve hat mesafesi. Mesafe savunma
     hattının kendi kale çizgisine uzaklığıdır (m, tam sayıya yuvarlanır); hat o karede
     çizilmediyse, takım bilinmiyorsa ad yazılmaz. Ölçülen hat hatası ~4–6 m'dir, sayı bu kadar
-    oynayabilir."""
+    oynayabilir. `pressers` verilirse "pres" yanına topa 5 m içindeki savunan sayısı yazılır."""
+    if pressers and label.endswith(" · pres"):
+        label = f"{label} {pressers} oyuncu"
     parts = [team_name, label] if team_name else [label]
     if depth_m is not None:
         parts.append(f"hat {depth_m:.0f} m")
@@ -478,12 +485,38 @@ def shape_caption(length_m: float, width_m: float) -> str:
     return f"Blok boyu {length_m:.0f} m · genişlik {width_m:.0f} m"
 
 
+def norm_caption(depth_m: float, mean_m: float, diff_m: float = NORM_DIFF_M) -> str | None:
+    """Hat bu maçtaki ortalamasından `diff_m`'den çok saptıysa "Maç ortalamasından 8 m geride"
+    (geride = kendi kalesine daha yakın); sapma küçükse None."""
+    diff = depth_m - mean_m
+    if abs(diff) < diff_m:
+        return None
+    return f"Maç ortalamasından {abs(diff):.0f} m {'ileride' if diff > 0 else 'geride'}"
+
+
+class DepthNorm:
+    """Takım başına maç boyunca savunma hattı derinliğinin ortalaması (çizilen karelerden).
+    Canlıda segment atlanınca telestratör sıfırlanır; bu nesne devredilir ki ortalama kaybolmasın."""
+
+    def __init__(self) -> None:
+        self.total = [0.0, 0.0]
+        self.frames = [0, 0]
+
+    def add(self, team: int, depth_m: float) -> None:
+        self.total[team] += depth_m
+        self.frames[team] += 1
+
+    def mean(self, team: int, min_frames: int) -> float | None:
+        n = self.frames[team]
+        return self.total[team] / n if n >= max(1, min_frames) else None
+
+
 class Telestrator:
     """Kare kare çizim üretir; yön, sahiplik ve etiket için kısa geçmiş tutar."""
 
     def __init__(self, fps: float, home_attack_direction: int = 0,
                  config: TelestrationConfig | None = None,
-                 team_names: tuple[str, str] = TEAM_NAMES) -> None:
+                 team_names: tuple[str, str] = TEAM_NAMES, norm: DepthNorm | None = None) -> None:
         """`home_attack_direction`: takım 0'ın hücum yönü (+1: saha x artan, -1: azalan,
         0: kaleci/en derin oyuncudan çıkar). Devre boyunca sabittir; gerçek görüntüde
         kaleciler çoğu zaman görünmediği için canlıda operatör girdisi asıl yoldur."""
@@ -499,6 +532,9 @@ class Telestrator:
         # kare hızından bağımsız aynı zaman sabiti: 0,2 sn'de line_smoothing kadar
         self._alpha = 1.0 - (1.0 - self.config.line_smoothing) ** (1.0 / (fps * LINE_SMOOTHING_PERIOD_S))
         self._min_track = max(1, round(self.config.min_track_s * fps))
+        self.norm = norm or DepthNorm()
+        self._norm_min = round(NORM_MIN_S * fps)
+        self._press_counts: deque[int] = deque(maxlen=max(1, round(PRESS_COUNT_WINDOW_S * fps)))
         self._seen: dict[int, int] = {}
         self._candidate: str | None = None
         self._streak = 0
@@ -628,11 +664,17 @@ class Telestrator:
                 self._shape_state = shape if shape is None or prev_shape is None else (
                     a * shape[0] + (1 - a) * prev_shape[0], a * shape[1] + (1 - a) * prev_shape[1])
                 out += self._block_marks(proj, proj.calib, direction, lines, defending)
+                arrow = self._attack_arrow(proj, proj.calib, -direction)
+                if arrow is not None:
+                    out.append(Mark("attack", arrow, team=1 - defending))
         if gate is not None:
             self._line_state, self._shape_state = [], None
         self.gate_counts[gate or "drawn"] += 1
         self.last_gate, self.last_defending = gate or "drawn", defending
         self.last_lines, self.last_pressers = list(self._line_state), len(pressers)
+        self._press_counts.append(len(pressers))
+        if gate is None and defending is not None and self._line_state:
+            self.norm.add(defending, self._line_state[0].depth)
         label = self._settle_label(candidate, defending)
 
         rings, good = proj.rings(np.array([(p.x_m, p.y_m) for p in players]).reshape(-1, 2), RING_RADIUS_M)
@@ -649,10 +691,16 @@ class Telestrator:
                       and candidate.split(" · ")[0] == label.split(" · ")[0])
             depth = self._line_state[0].depth if agrees and self._line_state else None
             name = None if self.label_team is None else self.team_names[self.label_team]
+            pressing = [c for c in self._press_counts if c]
+            count = int(np.median(pressing)) if agrees and pressers and pressing else None
             out.append(Mark("label", (), team=self.label_team, text=label,
-                            caption=label_caption(label, name, depth)))
+                            caption=label_caption(label, name, depth, count)))
             if agrees and self._shape_state is not None:
                 out.append(Mark("shape", (), team=self.label_team, text=shape_caption(*self._shape_state)))
+            mean = None if self.label_team is None else self.norm.mean(self.label_team, self._norm_min)
+            note = norm_caption(depth, mean) if depth is not None and mean is not None else None
+            if note:
+                out.append(Mark("norm", (), team=self.label_team, text=note))
         return out
 
     def _projector(self, calib: PitchCalibration | None) -> _Projector | None:
@@ -662,6 +710,19 @@ class Telestrator:
         if self._proj is None or self._proj.calib is not calib:
             self._proj = _Projector(calib)
         return self._proj
+
+    @staticmethod
+    def _attack_arrow(proj: _Projector, calib: PitchCalibration,
+                      direction: int) -> tuple[tuple[float, float], ...] | None:
+        """Hücum eden takımın yönü: orta çizgi boyunca ±`ATTACK_ARROW_M`, taç çizgisine yakın
+        (önce görüntüde aşağıdaki, olmazsa üstteki kenar); izdüşümü desteklenmeyen yerde çizilmez."""
+        L, W = calib.pitch_length_m, calib.pitch_width_m
+        xs = np.array([L / 2 - direction * ATTACK_ARROW_M, L / 2 + direction * ATTACK_ARROW_M])
+        for y in (W - 4.0, 4.0):
+            pts = proj.run(np.c_[xs, np.full(2, y)])
+            if pts is not None:
+                return tuple(map(tuple, pts.round(1).tolist()))
+        return None
 
     @staticmethod
     def _block_marks(proj: _Projector, calib: PitchCalibration, direction: int, lines: list[Line],
@@ -777,6 +838,12 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPa
         elif m.kind == "ball":
             cx, cy = (int(round(v)) for v in m.points[0])
             cv2.circle(bgr, (cx, cy), 6 * scale, (255, 255, 255), 2 * scale, cv2.LINE_AA)
+        elif m.kind == "attack" and len(m.points) == 2:
+            (x0, y0), (x1, y1) = m.points
+            length = max(1.0, float(np.hypot(x1 - x0, y1 - y0)))
+            cv2.arrowedLine(bgr, (int(round(x0)), int(round(y0))), (int(round(x1)), int(round(y1))),
+                            colors.get(m.team, colors[None]), 3 * scale, cv2.LINE_AA,
+                            tipLength=min(0.5, 18.0 * scale / length))
     for m in marks:
         if m.kind == "label" and m.text:
             if m.points:
@@ -791,3 +858,6 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPa
         elif m.kind == "shape" and m.text:
             # ana etiketin hemen altında, daha küçük
             _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12) + 40 * scale), 15 * scale)
+        elif m.kind == "norm" and m.text:
+            # blok boyu satırının altında
+            _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12) + 72 * scale), 15 * scale)

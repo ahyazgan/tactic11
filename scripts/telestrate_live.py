@@ -36,7 +36,7 @@ import os
 import subprocess
 import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -44,7 +44,7 @@ from app.tracking.ball_track import refine_segment
 from app.tracking.calibration import PitchCalibration
 from app.tracking.operator_events import Roster
 from app.tracking.operator_events import load as load_events
-from app.tracking.telestration import TEAM_NAMES, Telestrator
+from app.tracking.telestration import TEAM_NAMES, DepthNorm, Telestrator
 from scripts.telestrate_video import HOME_ATTACK, render_segment, warn_calibration
 from scripts.track_live import PROJECT_ROOT, STATE_FILE, default_ingest_python
 
@@ -122,9 +122,11 @@ CONTINUITY_GAP_S = 2.0  # önceki segmentin son karesiyle bu segmentin ilk kares
 
 @dataclass
 class LiveState:
-    """Segmentler arası taşınan durum: telestratör ve işlenen son karenin maç dakikası."""
+    """Segmentler arası taşınan durum: telestratör, işlenen son karenin maç dakikası ve
+    takımların maç ortalaması (telestratör sıfırlansa da korunur)."""
     tele: Telestrator | None = None
     end_minute: float | None = None
+    norm: DepthNorm = field(default_factory=DepthNorm)
 
 
 def continues(previous_end: float | None, payload: dict) -> bool:
@@ -168,7 +170,7 @@ def process(video: Path, frames_json: Path, stem: str, out: Path, calib: PitchCa
     partial = out / f"{stem}.tmp.mp4"  # uzantı .mp4 kalmalı: yazıcılar biçimi uzantıdan seçer
     try:
         summary, log, tele = render_segment(video, payload, calib, partial, home_attack=home_attack, tele=tele,
-                                            width=width, keep_marks=True, h264=h264, team_names=team_names,
+                                            width=width, keep_marks=True, h264=h264, team_names=team_names, norm=state.norm,
                                             # her segmentte yeniden okunur: operatör canlı işaretler
                                             events=load_events(events), roster=roster)
     except Exception as exc:  # noqa: BLE001 — canlıda tek segment hatası akışı durdurmaz

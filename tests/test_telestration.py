@@ -11,6 +11,7 @@ from app.domain import TrackingFrame
 from app.domain.tracking import PlayerPosition
 from app.tracking.calibration import CalibrationPoint, PitchCalibration
 from app.tracking.telestration import (
+    DepthNorm,
     Line,
     Mark,
     PlayerSpot,
@@ -19,6 +20,7 @@ from app.tracking.telestration import (
     _Projector,
     block_label,
     label_caption,
+    norm_caption,
     render,
     scaled,
     shape_caption,
@@ -161,9 +163,11 @@ def test_unknown_direction_suppresses_label() -> None:
 def test_label_caption_names_defending_team_and_line_distance() -> None:
     marks = run(Telestrator(fps=5), calib())
     # savunan takım 1 (deplasman); savunma hattı x=70, kalesi x=105 → 35 m
-    assert [m.caption for m in marks if m.kind == "label" and not m.points] == ["Deplasman · Orta blok · pres · hat 35 m"]
+    # topa 5 m içinde 2 savunan → "pres 2 oyuncu"
+    assert [m.caption for m in marks if m.kind == "label" and not m.points] == [
+        "Deplasman · Orta blok · pres 2 oyuncu · hat 35 m"]
     named = run(Telestrator(fps=5, team_names=("Beşiktaş", "Antalyaspor")), calib())
-    assert any(m.caption == "Antalyaspor · Orta blok · pres · hat 35 m" for m in named if m.kind == "label")
+    assert any(m.caption == "Antalyaspor · Orta blok · pres 2 oyuncu · hat 35 m" for m in named if m.kind == "label")
 
 
 def test_label_caption_hides_distance_while_block_change_settles() -> None:
@@ -194,6 +198,37 @@ def test_scaled_keeps_caption() -> None:
     mark = Mark("label", ((10.0, 20.0),), team=1, text="Orta blok", caption="Deplasman · Orta blok · hat 35 m")
     (half,) = scaled([mark], 0.5)
     assert half.points == ((5.0, 10.0),) and half.caption == mark.caption
+
+
+def test_label_caption_presser_count_only_with_press() -> None:
+    assert label_caption("Orta blok · pres", "Ev sahibi", 35.0, 3) == "Ev sahibi · Orta blok · pres 3 oyuncu · hat 35 m"
+    assert label_caption("Orta blok", "Ev sahibi", 35.0, 3) == "Ev sahibi · Orta blok · hat 35 m"
+    assert label_caption("Orta blok · pres", None, None, None) == "Orta blok · pres"
+
+
+def test_attack_arrow_points_along_attacking_team_direction() -> None:
+    marks = run(Telestrator(fps=5), calib())
+    # savunan deplasman kalesi x=105'te → ev sahibi x+ yönüne hücum eder; ok orta çizgide, y=64
+    (arrow,) = [m for m in marks if m.kind == "attack"]
+    assert arrow.team == 0
+    assert np.allclose(arrow.points[0], img(46.5, 64.0), atol=1.0)
+    assert np.allclose(arrow.points[1], img(58.5, 64.0), atol=1.0)
+
+
+def test_norm_caption_threshold_and_wording() -> None:
+    assert norm_caption(35.0, 45.0) == "Maç ortalamasından 10 m geride"
+    assert norm_caption(52.0, 45.0) == "Maç ortalamasından 7 m ileride"
+    assert norm_caption(40.0, 45.0) is None   # 5 m < 6 m eşik: hat hatası içinde
+
+
+def test_norm_line_needs_a_minute_of_history() -> None:
+    assert not any(m.kind == "norm" for m in run(Telestrator(fps=5), calib()))  # 10 kare < 60 sn
+    history = DepthNorm()
+    for _ in range(400):
+        history.add(1, 45.0)   # deplasman bu maç hattı ortalama 45 m'de tuttu
+    marks = run(Telestrator(fps=5, norm=history), calib())
+    assert [m.text for m in marks if m.kind == "norm"] == ["Maç ortalamasından 10 m geride"]
+    assert history.frames[1] > 400   # çizilen kareler ortalamaya eklendi; nesne devredilebilir
 
 
 def test_label_caption_omits_distance_without_line() -> None:
