@@ -734,7 +734,9 @@ def _stream_minute_now(match_id: int) -> float | None:
     status = _live_status(match_id)
     if status is None or status["source_ended"]:
         return None
-    if "clock_minute" in status and "clock_at" in status:
+    if "clock_at" in status:   # yeni canli_mac: çapa yoksa ("") saat de yok
+        if "clock_minute" not in status:
+            return None
         minute, stamp, stale_s = status["clock_minute"], status["clock_at"], CLOCK_STALE_S
     else:
         minute, stamp, stale_s = status["stream_minute"], status["updated"], None

@@ -175,6 +175,10 @@ def test_stream_clock_anchors_camera_to_last_closed_segment(tmp_path: Path) -> N
 
     kw = {"start_minute": 20.0, "segment_seconds": 30.0}
     assert stream_clock(tmp_path, elapsed_seconds=None, now=1000.0, **kw) is None   # segment yok
+    (tmp_path / "seg_0000.mp4").write_bytes(b"x")   # ilk segment açık: oluşturulduğu an akışın başı
+    born = getattr((tmp_path / "seg_0000.mp4").stat(), "st_birthtime", None)
+    first = stream_clock(tmp_path, elapsed_seconds=None, now=1000.0, **kw)
+    assert first == (None if born is None else (20.0, born))
     for i, mtime in enumerate((900.0, 930.0, 950.0)):  # seg_0002 açık (hâlâ yazılıyor)
         f = tmp_path / f"seg_{i:04d}.mp4"
         f.write_bytes(b"x")
@@ -194,6 +198,9 @@ def test_write_status_writes_clock_anchor(tmp_path: Path) -> None:
     write_status(tmp_path, lat, skipped=0, keep_up=True, source_ended=False, clock=(12.5, 1_800_000_000.25))
     data = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
     assert data["clock_minute"] == 12.5 and data["clock_at"] == "2027-01-15T08:00:00.250+00:00"
+    write_status(tmp_path, lat, skipped=0, keep_up=True, source_ended=False, clock=None)
+    data = json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))
+    assert "clock_minute" not in data and data["clock_at"] == ""
 
 
 def test_resolve_weights_v2_only_for_static_camera(tmp_path: Path) -> None:

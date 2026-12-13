@@ -535,6 +535,12 @@ def test_live_events_clock_uses_segment_anchor(client, env):
     assert 12.79 < clock < 12.82
     status(12.5, 200.0)  # 200 sn yeni segment yok: akış durmuş, saat verilmez
     assert client.get("/tracking/live/990303/events").json()["clock_minute"] is None
+    status(12.5, 0.0)
+    body = json.loads((folder / "status.json").read_text(encoding="utf-8"))
+    del body["clock_minute"]
+    body["clock_at"] = ""   # canli_mac saati bilmiyor: kaba gecikme dakikasına (13) düşülmez
+    (folder / "status.json").write_text(json.dumps(body), encoding="utf-8")
+    assert client.get("/tracking/live/990303/events").json()["clock_minute"] is None
 
 
 def test_live_events_validation_and_undo(client, env):

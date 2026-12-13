@@ -420,9 +420,13 @@ def stream_clock(seg_dir: Path, *, start_minute: float, segment_seconds: float,
     if elapsed_seconds is not None:
         return start_minute + elapsed_seconds / 60.0, now
     closed = closed_segments(seg_dir, source_ended=False)
-    if not closed:
-        return None
-    return start_minute + len(closed) * segment_seconds / 60.0, (seg_dir / closed[-1]).stat().st_mtime
+    if closed:
+        return start_minute + len(closed) * segment_seconds / 60.0, (seg_dir / closed[-1]).stat().st_mtime
+    # ilk segment henüz kapanmadı: açıldığı an akışın başıdır (oluşturma zamanı; yalnız
+    # Windows/macOS'ta bilinir — yoksa saat verilmez, operatör dakikayı yazar)
+    first = seg_dir / "seg_0000.mp4"
+    born = getattr(first.stat(), "st_birthtime", None) if first.is_file() else None
+    return None if born is None else (start_minute, float(born))
 
 
 def write_status(watch: Path, lat: Latency, *, skipped: int, keep_up: bool, source_ended: bool,
@@ -435,6 +439,8 @@ def write_status(watch: Path, lat: Latency, *, skipped: int, keep_up: bool, sour
     if clock is not None:
         payload["clock_minute"] = round(clock[0], 4)
         payload["clock_at"] = datetime.fromtimestamp(clock[1], UTC).isoformat(timespec="milliseconds")
+    else:
+        payload["clock_at"] = ""  # saat yok: panel eski kaba dakikaya düşmesin, dakika elle girilsin
     tmp = watch / "status.json.tmp"
     tmp.write_text(json.dumps(payload), encoding="utf-8")
     os.replace(tmp, watch / "status.json")
