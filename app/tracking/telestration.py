@@ -11,8 +11,10 @@ hattına dokunmadan hem kayıtlı videoda hem canlı segmentlerde çalışır.
 - **Blok çizgileri** — topa sahip OLMAYAN takımın savunma hattı ve önündeki hat,
   hattaki oyuncuların genişliğinde sahaya yapışık çizgi; aradaki şerit ve mesafe.
 - **Pres vurgusu** — topa 5 m içindeki savunan oyuncuların halkası vurgulanır.
-- **Faz etiketi** — "Orta blok · pres" gibi; savunma hattının kendi kalesine
-  uzaklığından ve top çevresindeki baskıdan.
+- **Faz etiketi** — "Deplasman · Orta blok · pres · hat 38 m" gibi: savunan takımın
+  adı, savunma hattının kendi kalesine uzaklığından blok, top çevresindeki baskıdan
+  pres ve o anki (yumuşatılmış) hat mesafesi. Blok/pres 1 sn kararlılıkla değişir,
+  mesafe her karede güncellenir.
 
 İzdüşüm: homografide kapalı biçimde ters; TPS'de ileri modelin sayısal tersi,
 yalnız destek bölgesinde (bkz. `_Projector`).
@@ -34,7 +36,7 @@ from __future__ import annotations
 
 import os
 from collections import Counter, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -81,6 +83,7 @@ LINE_CHECK_MIN_POINTS = 30
 MIN_HOMOGRAPHY_LANDMARKS = 5   # 4 noktalık homografi o noktalara tam oturur: hata 0, bir şey ölçmez
 DIRECTION_WINDOW_S = 10.0
 POSSESSION_WINDOW_S = 1.0
+TEAM_NAMES = ("Ev sahibi", "Deplasman")  # takım adı verilmezse etikette bunlar yazar
 LABEL_HOLD_S = 1.0           # etiket ancak bu süre kararlıysa değişir
 TPS_INVERSE_ITERATIONS = 8
 LINE_SMOOTHING = 0.35        # hat derinliği/aralığı için üstel yumuşatma: her 0,2 sn'de yeni değerin payı
@@ -101,6 +104,7 @@ class Mark:
     team: int | None = None
     emphasis: bool = False
     text: str | None = None
+    caption: str | None = None                 # ekrana yazılan metin (label: takım + blok + mesafe)
 
 
 @dataclass(frozen=True)
@@ -437,11 +441,23 @@ class TelestrationConfig:
             raise ValueError("geçersiz telestrasyon ayarı")
 
 
+def label_caption(label: str, team_name: str | None, depth_m: float | None) -> str:
+    """Ekrandaki etiket: savunan takım, blok (· pres) ve hat mesafesi. Mesafe savunma
+    hattının kendi kale çizgisine uzaklığıdır (m, tam sayıya yuvarlanır); hat o karede
+    çizilmediyse, takım bilinmiyorsa ad yazılmaz. Ölçülen hat hatası ~4–6 m'dir, sayı bu kadar
+    oynayabilir."""
+    parts = [team_name, label] if team_name else [label]
+    if depth_m is not None:
+        parts.append(f"hat {depth_m:.0f} m")
+    return " · ".join(parts)
+
+
 class Telestrator:
     """Kare kare çizim üretir; yön, sahiplik ve etiket için kısa geçmiş tutar."""
 
     def __init__(self, fps: float, home_attack_direction: int = 0,
-                 config: TelestrationConfig | None = None) -> None:
+                 config: TelestrationConfig | None = None,
+                 team_names: tuple[str, str] = TEAM_NAMES) -> None:
         """`home_attack_direction`: takım 0'ın hücum yönü (+1: saha x artan, -1: azalan,
         0: kaleci/en derin oyuncudan çıkar). Devre boyunca sabittir; gerçek görüntüde
         kaleciler çoğu zaman görünmediği için canlıda operatör girdisi asıl yoldur."""
@@ -449,6 +465,7 @@ class Telestrator:
         if home_attack_direction not in (-1, 0, 1):
             raise ValueError("home_attack_direction -1, 0 veya 1 olmalı")
         self._home_attack = home_attack_direction
+        self.team_names = team_names
         self._frames: deque[SimpleNamespace] = deque(maxlen=max(1, round(DIRECTION_WINDOW_S * fps)))
         self._owners: deque[int] = deque(maxlen=max(1, round(POSSESSION_WINDOW_S * fps)))
         self.config = config or TelestrationConfig()
@@ -460,6 +477,7 @@ class Telestrator:
         self._candidate: str | None = None
         self._streak = 0
         self.label: str | None = None
+        self.label_team: int | None = None  # etiketin anlattığı (o an savunan) takım
         # Kare başına çizgi/etiketin neden çizilmediği (calibration | possession |
         # direction | players | lines) veya "drawn"; iddia tekrarlanabilir olsun diye.
         self.gate_counts: Counter[str] = Counter()
@@ -512,13 +530,13 @@ class Telestrator:
         self._line_state = lines
         return lines
 
-    def _settle_label(self, candidate: str | None) -> str | None:
+    def _settle_label(self, candidate: str | None, team: int | None) -> str | None:
         if candidate == self._candidate:
             self._streak += 1
         else:
             self._candidate, self._streak = candidate, 1
         if self._streak >= self._hold:
-            self.label = candidate
+            self.label, self.label_team = candidate, team
         return self.label
 
     def marks(self, players: list[PlayerSpot], ball_m: tuple[float, float] | None,
@@ -583,7 +601,7 @@ class Telestrator:
         self.gate_counts[gate or "drawn"] += 1
         self.last_gate, self.last_defending = gate or "drawn", defending
         self.last_lines, self.last_pressers = list(self._line_state), len(pressers)
-        label = self._settle_label(candidate)
+        label = self._settle_label(candidate, defending)
 
         rings, good = proj.rings(np.array([(p.x_m, p.y_m) for p in players]).reshape(-1, 2), RING_RADIUS_M)
         for p, ring, ok_ring in zip(players, rings, good, strict=True):
@@ -593,7 +611,14 @@ class Telestrator:
         if ball_px is not None:
             out.append(Mark("ball", (tuple(ball_px[0].round(1).tolist()),)))
         if label:
-            out.append(Mark("label", (), team=defending, text=label))
+            # Etiket 1 sn kararlılıkla değişir, hat her karede: mesafe yalnız bu karenin
+            # ölçümü gösterilen etiketle aynı takımı ve aynı bloğu anlatıyorsa yazılır.
+            agrees = (gate is None and defending == self.label_team and candidate is not None
+                      and candidate.split(" · ")[0] == label.split(" · ")[0])
+            depth = self._line_state[0].depth if agrees and self._line_state else None
+            name = None if self.label_team is None else self.team_names[self.label_team]
+            out.append(Mark("label", (), team=self.label_team, text=label,
+                            caption=label_caption(label, name, depth)))
         return out
 
     def _projector(self, calib: PitchCalibration | None) -> _Projector | None:
@@ -684,8 +709,7 @@ def _pill(bgr: np.ndarray, text: str, center: tuple[int, int], size: int,
 
 def scaled(marks: list[Mark], factor: float) -> list[Mark]:
     """Görüntü küçültüldüğünde öğeleri aynı orana taşı (çizim küçük karede yapılır)."""
-    return [Mark(m.kind, tuple((x * factor, y * factor) for x, y in m.points), m.team, m.emphasis, m.text)
-            for m in marks]
+    return [replace(m, points=tuple((x * factor, y * factor) for x, y in m.points)) for m in marks]
 
 
 def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPalette | None = None) -> None:
@@ -724,5 +748,5 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPa
             if m.points:
                 _pill(bgr, m.text, (int(m.points[0][0]), int(m.points[0][1])), 14 * scale)
             else:
-                _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12)), 22 * scale,
+                _pill(bgr, m.caption or m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12)), 22 * scale,
                       accent=colors.get(m.team))

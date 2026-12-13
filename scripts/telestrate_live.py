@@ -42,7 +42,7 @@ from pathlib import Path
 
 from app.tracking.ball_track import refine_segment
 from app.tracking.calibration import PitchCalibration
-from app.tracking.telestration import Telestrator
+from app.tracking.telestration import TEAM_NAMES, Telestrator
 from scripts.telestrate_video import HOME_ATTACK, render_segment, warn_calibration
 from scripts.track_live import PROJECT_ROOT, STATE_FILE, default_ingest_python
 
@@ -135,7 +135,8 @@ def continues(previous_end: float | None, payload: dict) -> bool:
 
 def process(video: Path, frames_json: Path, stem: str, out: Path, calib: PitchCalibration,
             state: LiveState, *, home_attack: int, width: int, h264: bool,
-            swap_at_minute: float | None = None, keep_refined: bool = False) -> None:
+            swap_at_minute: float | None = None, keep_refined: bool = False,
+            team_names: tuple[str, str] = TEAM_NAMES) -> None:
     try:
         payload = json.loads(frames_json.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
@@ -164,7 +165,7 @@ def process(video: Path, frames_json: Path, stem: str, out: Path, calib: PitchCa
     partial = out / f"{stem}.tmp.mp4"  # uzantı .mp4 kalmalı: yazıcılar biçimi uzantıdan seçer
     try:
         summary, log, tele = render_segment(video, payload, calib, partial, home_attack=home_attack, tele=tele,
-                                            width=width, keep_marks=True, h264=h264)
+                                            width=width, keep_marks=True, h264=h264, team_names=team_names)
     except Exception as exc:  # noqa: BLE001 — canlıda tek segment hatası akışı durdurmaz
         partial.unlink(missing_ok=True)
         write_json(out / f"{stem}.error.json", {"segment": stem, "error": repr(exc),
@@ -196,6 +197,8 @@ def main() -> int:
     p.add_argument("--tenant", default=None)
     p.add_argument("--database-url", default=None)
     p.add_argument("--ingest-python", default=None)
+    p.add_argument("--home-name", default=TEAM_NAMES[0], help="Etikette ev sahibinin adı")
+    p.add_argument("--away-name", default=TEAM_NAMES[1], help="Etikette deplasmanın adı")
     args = p.parse_args()
     if (args.match_id is None) != (args.tenant is None):
         p.error("--match-id ve --tenant birlikte verilir")
@@ -211,7 +214,7 @@ def main() -> int:
         for video, frames_json, stem in pending(args.watch, out):
             process(video, frames_json, stem, out, calib, state, home_attack=HOME_ATTACK[args.home_attack],
                     width=args.width, h264=not args.no_h264, swap_at_minute=args.swap_at_minute,
-                    keep_refined=target is not None)
+                    keep_refined=target is not None, team_names=(args.home_name, args.away_name))
         if target is not None:
             ingest_refined(args.watch, target)
         if args.once:
