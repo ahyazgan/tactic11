@@ -126,7 +126,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SEGMENT_SECONDS = 30.0
-EVENTS_FILE = "olaylar.jsonl"  # operatör olayları (scripts.olay_isaretle), watch klasöründe
+EVENTS_FILE = "olaylar.jsonl"  # operatör olayları (scripts.olay_isaretle, panel), watch klasöründe
+ROSTER_FILE = "kadro.json"     # --roster kopyası; panel oyuncu düğmeleri buradan
 # Sabit kamerada (panorama) üretim dedektörü; kanıt docs/DEDEKTOR-INCE-AYAR-SONUCLARI.md
 STATIC_DEFAULT_WEIGHTS = PROJECT_ROOT / "data" / "tracking" / "models" / "rfdetr_soccertrack_ft_v2"
 POLL_SECONDS = 5.0
@@ -682,6 +683,8 @@ def main() -> int:
         # operatör olayları (scripts.olay_isaretle) bu dosyaya yazar; yoksa alt yazı çıkmaz
         tele_cmd += ["--events", str(watch / EVENTS_FILE)]
         if args.roster:
+            # panel (olay düğmeleri) kadroyu canlı klasörden okur
+            shutil.copyfile(args.roster, watch / ROSTER_FILE)
             tele_cmd += ["--roster", args.roster]
         tele_proc = subprocess.Popen(tele_cmd, cwd=str(PROJECT_ROOT),  # noqa: S603
                                      env=dict(os.environ, PYTHONIOENCODING="utf-8"))
