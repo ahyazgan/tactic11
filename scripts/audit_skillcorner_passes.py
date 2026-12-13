@@ -11,6 +11,7 @@ import json
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
 from app.tracking.passes import extract_passes
 from scripts.validate_passes import FPS, _load_frames, _possession_chain
@@ -52,6 +53,8 @@ def main():
     parser.add_argument("--dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--baseline-module", type=Path, help="trusted local copy of prior app/tracking/passes.py")
+    parser.add_argument("--external-passes", type=Path,
+                        help="JSON from scripts.pathcrf_skillcorner; scored with the same strict rule")
     args = parser.parse_args()
     meta = json.loads((args.dir / "match.json").read_text(encoding="utf-8"))
     team_of = {p["id"]: p["team_id"] for p in meta["players"]}
@@ -76,6 +79,22 @@ def main():
                                    "recall": matches / max(1, reference_count),
                                    "rejected": result.rejected,
                                    "passes": [asdict(p) for p in result.passes]}
+    if args.external_passes:
+        ext = json.loads(args.external_passes.read_text(encoding="utf-8"))
+        passes = [SimpleNamespace(**p) for p in ext["passes"]]
+        matches, reference_count = strict_matches(passes, chain, team_of)
+        report["results"]["external"] = {"source": ext.get("model"), "predicted": len(passes),
+                                         "references": reference_count, "strict_matches": matches,
+                                         "unmatched": len(passes) - matches,
+                                         "precision": matches / max(1, len(passes)),
+                                         "recall": matches / max(1, reference_count),
+                                         "passes": ext["passes"]}
+        # Secondary (not a gate): current engine + external model pooled, still one-to-one.
+        pooled = list(extract_passes(frames).passes) + passes
+        matches, _ = strict_matches(pooled, chain, team_of)
+        report["results"]["current_plus_external"] = {"predicted": len(pooled), "strict_matches": matches,
+                                                      "precision": matches / max(1, len(pooled)),
+                                                      "recall": matches / max(1, reference_count)}
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({k: {a: b for a, b in v.items() if a != "passes"}
                       for k, v in report["results"].items()}, indent=2))

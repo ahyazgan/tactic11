@@ -1,0 +1,31 @@
+{
+ "preregistration": "docs/measurements/pathcrf-skillcorner-2017461-preregistration.json (959731f, koşudan önce pushlandı)",
+ "run_date": "2026-12-13",
+ "verdict": "KALDI — PathCRF bu haliyle eklenmez; bu maçta başka ayar denenmeyecek",
+ "gates": {
+  "recall_gain": {"required": ">= +0,05", "observed": "+0,190 (0,261 -> 0,451)", "pass": true},
+  "precision_drop": {"required": "<= 0,02", "observed": "0,206 (0,566 -> 0,360)", "pass": false}
+ },
+ "results_strict_rule": {
+  "current_engine": {"predicted": 380, "strict_matches": 215, "references": 824, "precision": 0.5658, "recall": 0.2609},
+  "pathcrf": {"predicted": 1033, "strict_matches": 372, "references": 824, "precision": 0.3601, "recall": 0.4515},
+  "current_plus_pathcrf_secondary": {"predicted": 1413, "strict_matches": 433, "precision": 0.3064, "recall": 0.5255}
+ },
+ "pathcrf_run": {
+  "weights": "saved/140/model/state_dict_best.pt, sha256 c82235a17416354b5544f85721ca850304765737a2d9d5435dcdefd52a0d3700, weights_only=True",
+  "frames_25fps": 146092, "alive_frames_25fps": 100860, "predicted_frames_25fps": 100859,
+  "events": {"kick": 1078, "control": 657, "out": 13}, "passes_after_conversion": 1033,
+  "seconds": {"prepare": 12.7, "inference": 43.6}, "device": "cuda (tek koşu)",
+  "environment": "venv-cv (torch 2.11) + ayrı klasörde pandas 2.3.3, pyarrow, torch_geometric; proje bağımlılığı eklenmedi"
+ },
+ "reading": "PathCRF topu görmeden bizim motorun bulamadığı çok sayıda pası buluyor (duyarlılık +19 puan), ama tahminlerinin %64'ü katı kuralda eşleşmiyor; birleşim duyarlılığı 0,525'e çıkarıyor ama kesinlik 0,306'ya düşüyor. Bizim motor topu tutanı sağlayıcıdan hazır alıyor, PathCRF almıyor; yani karşılaştırma bizim lehimize ve yayında top görünmediğinde bizim motorun bu kesinliği tutması beklenmez.",
+ "not_measured": [
+  "Kaçan eşleşmelerin nedeni (zaman sapması mı, yanlış oyuncu mu) ayrıştırılmadı",
+  "Kendi video takibimizin konumlarıyla PathCRF (bu ölçüm sağlayıcının extrapolated konumlarını kullandı)",
+  "Başka maç; depodaki state_dict_best_acc.pt ve diğer ayarlar (ön kayıt gereği denenmedi)"
+ ],
+ "reproduce": [
+  "venv-cv\\Scripts\\python.exe -m scripts.pathcrf_skillcorner --dir data/tracking/skillcorner/2017461 --pathcrf-repo <pathcrf klonu, saved/140 ağırlıklarıyla> --extra-path <pandas<3, pyarrow, torch_geometric, xxhash> --out pathcrf_passes.json",
+  "venv\\Scripts\\python.exe -m scripts.audit_skillcorner_passes --dir data/tracking/skillcorner/2017461 --external-passes pathcrf_passes.json --out pathcrf_audit.json"
+ ]
+}
