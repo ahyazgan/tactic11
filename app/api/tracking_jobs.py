@@ -55,6 +55,15 @@ from app.core.system_resources import (
 from app.db import models
 from app.tracking.calibration import CalibrationError, PitchCalibration
 from app.tracking.chunk_layout import PLAN_FILE, READY_PREFIX, chunk_dir
+from app.tracking.operator_events import (
+    EVENT_CODES,
+    OPERATOR_LAG_S,
+    OperatorEvent,
+    Roster,
+    append,
+    caption,
+)
+from app.tracking.operator_events import load as load_events
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/tracking", tags=["tracking"])
@@ -694,3 +703,83 @@ def live_telestration_video(match_id: int, segment: str,
     if not path.is_file():
         raise HTTPException(status_code=404, detail="segment videosu yok")
     return FileResponse(path, media_type="video/mp4", headers=LIVE_VIDEO_HEADERS)
+
+
+# --- Operatör olayları (panelden; scripts.olay_isaretle ile aynı dosya) ------ #
+# Olay videodan otomatik çıkarılmaz (docs/OTOMATIK-TELESTRASYON.md "Operatör olay
+# alt yazısı"); panel düğmesi `<live>/<maç>/olaylar.jsonl`'a yazar, telestrate_live
+# her segmentte okur. Kadro (isteğe bağlı): aynı klasörde `kadro.json`.
+
+class LiveEventIn(BaseModel):
+    team: int = Field(ge=0, le=1)
+    kind: str = Field(min_length=1, max_length=16)       # EVENT_CODES değeri, ör. "orta"
+    number: int | None = Field(default=None, ge=0, le=99)
+    # maç dakikası; verilmezse canli_mac'in akış saatinden (status.json) operatör gecikmesi düşülerek
+    minute: float | None = Field(default=None, ge=0, le=200)
+
+
+def _live_dir(match_id: int) -> Path:
+    return _live_tele_dir(match_id).parent
+
+
+def _stream_minute_now(match_id: int) -> float | None:
+    """Akışın şu anki maç dakikası: son durumdaki dakika + o andan beri geçen süre."""
+    status = _live_status(match_id)
+    if status is None or status["source_ended"]:
+        return None
+    try:
+        updated = datetime.fromisoformat(status["updated"])
+    except ValueError:
+        return None
+    elapsed = max(0.0, (datetime.now(UTC) - updated).total_seconds())
+    return float(status["stream_minute"]) + elapsed / 60.0
+
+
+def _events_payload(match_id: int) -> dict[str, Any]:
+    folder = _live_dir(match_id)
+    try:
+        roster = Roster.load(folder / "kadro.json") if (folder / "kadro.json").is_file() else Roster()
+    except (OSError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=502, detail="kadro.json bozuk") from exc
+    events = load_events(folder / "olaylar.jsonl")
+    return {
+        "events": [{"minute": e.minute, "team": e.team, "kind": e.kind, "number": e.number,
+                    "caption": caption(e, roster)} for e in reversed(events[-20:])],
+        "kinds": sorted(set(EVENT_CODES.values())),
+        "teams": list(roster.names),
+        "players": [[{"number": int(k), "name": v} for k, v in sorted(side.items(), key=lambda kv: int(kv[0]))
+                     if k.isdigit()] for side in roster.players],
+        "clock_minute": _stream_minute_now(match_id),
+    }
+
+
+@router.get("/live/{match_id}/events", summary="Operatör olayları (son 20) ve kadro")
+def live_events(match_id: int, _user: models.User = Depends(get_current_user)) -> dict[str, Any]:
+    return _events_payload(match_id)
+
+
+@router.post("/live/{match_id}/events", status_code=201, summary="Operatör olayı işaretle")
+def add_live_event(match_id: int, body: LiveEventIn,
+                   _user: models.User = Depends(get_current_user)) -> dict[str, Any]:
+    if body.kind not in EVENT_CODES.values():
+        raise HTTPException(status_code=422, detail=f"bilinmeyen olay: {body.kind!r}")
+    minute = body.minute
+    if minute is None:
+        now = _stream_minute_now(match_id)
+        if now is None:
+            raise HTTPException(status_code=409, detail="maç saati yok (canlı mod çalışmıyor); dakikayı girin")
+        minute = max(0.0, now - OPERATOR_LAG_S / 60.0)
+    folder = _live_dir(match_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    append(folder / "olaylar.jsonl", OperatorEvent(round(minute, 4), body.team, body.kind, body.number))
+    return _events_payload(match_id)
+
+
+@router.post("/live/{match_id}/events/undo", summary="Son operatör olayını sil")
+def undo_live_event(match_id: int, _user: models.User = Depends(get_current_user)) -> dict[str, Any]:
+    path = _live_dir(match_id) / "olaylar.jsonl"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="silinecek olay yok")
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"undo": True}) + "\n")
+    return _events_payload(match_id)

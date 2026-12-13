@@ -280,6 +280,14 @@ sonrası `telestrate_video --events ... --roster ...`. Alt yazı olaydan itibare
 alt ortada, takım renginde noktayla görünür. Kodlar ve kadro biçimi:
 `app/tracking/operator_events.py`.
 
+**Panelden (tablet):** Maç-içi Karar sayfasındaki "Olay İşaretle" kartı: takım →
+oyuncu (kadro varsa düğme, yoksa forma no) → olay. Saat `canli_mac`'in akış
+dakikasından (`status.json`) alınır, operatör gecikmesi düşülür; canlı mod yoksa
+dakika elle yazılır. Uçlar: `GET/POST /tracking/live/{maç}/events`,
+`POST .../events/undo`; aynı `olaylar.jsonl`'a yazar. `canli_mac --roster` kadroyu
+panelin okuduğu `kadro.json`'a kopyalar. Yerel test sunucusunda (3773672) iki olay
+ve geri alma tarayıcıda denendi; dosyayı telestrasyon okuyucusu doğru çözdü.
+
 Sınırlar: doğruluk operatöre bağlıdır. Tuşa basma gecikmesi varsayılan 1,5 sn
 düşülür (`--lag`; ölçülmedi). Canlıda saat `b`/`dk` ile operatörün gördüğü yayına
 göre kurulur; yayın gecikmesi farklıysa alt yazı birkaç saniye kayar — `dk mm:ss`

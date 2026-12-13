@@ -481,3 +481,48 @@ def test_a_reader_never_sees_a_half_written_job_file(env, monkeypatch):
     assert [s and s["state"] for s in seen] == ["running"]
     assert tracking_jobs._read_job("yaris01")["state"] == "done"
     assert not list(tracking_jobs._job_path("yaris01").parent.glob("*.tmp"))
+
+
+def _live_status_now(env, match_id: int, minute: float, ended: bool = False) -> None:
+    folder = env / "live" / str(match_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    status = {"updated": datetime.now(UTC).isoformat(timespec="seconds"), "stream_minute": minute,
+              "processed_minute": minute - 1, "lag_seconds": 60, "skipped_segments": 0, "keep_up": False,
+              "source_ended": ended}
+    (folder / "status.json").write_text(json.dumps(status), encoding="utf-8")
+
+
+def test_live_events_post_uses_stream_clock_and_roster(client, env):
+    folder = env / "live" / "990301"
+    folder.mkdir(parents=True)
+    (folder / "kadro.json").write_text(json.dumps({"home_name": "Beşiktaş", "away_name": "Antalyaspor",
+                                                   "home": {"7": "Rafa Silva", "10": "X"}}), encoding="utf-8")
+    # saat yokken dakikasız olay reddedilir, dakikalı kabul edilir
+    assert client.post("/tracking/live/990301/events", json={"team": 0, "kind": "orta"}).status_code == 409
+    r = client.post("/tracking/live/990301/events", json={"team": 1, "kind": "şut", "number": 9, "minute": 3.0})
+    assert r.status_code == 201
+    _live_status_now(env, 990301, 20.0)
+    body = client.post("/tracking/live/990301/events", json={"team": 0, "kind": "orta", "number": 7}).json()
+    latest = body["events"][0]
+    assert latest["caption"] == "Beşiktaş · 7 Rafa Silva · orta"
+    assert 19.9 < latest["minute"] < 20.0   # akış saati − operatör gecikmesi
+    assert body["teams"] == ["Beşiktaş", "Antalyaspor"]
+    assert body["players"][0] == [{"number": 7, "name": "Rafa Silva"}, {"number": 10, "name": "X"}]
+    assert body["events"][1]["caption"] == "Antalyaspor · 9 · şut"
+    assert "orta" in body["kinds"] and 19.9 < body["clock_minute"] < 20.2
+    # telestrasyonun okuduğu dosyaya yazıldı
+    from app.tracking.operator_events import load
+    assert [e.kind for e in load(folder / "olaylar.jsonl")] == ["şut", "orta"]
+
+
+def test_live_events_validation_and_undo(client, env):
+    assert client.post("/tracking/live/990302/events", json={"team": 0, "kind": "uçuş", "minute": 1}).status_code == 422
+    assert client.post("/tracking/live/990302/events", json={"team": 2, "kind": "orta", "minute": 1}).status_code == 422
+    assert client.post("/tracking/live/990302/events/undo").status_code == 404
+    client.post("/tracking/live/990302/events", json={"team": 0, "kind": "pas", "minute": 1})
+    client.post("/tracking/live/990302/events", json={"team": 0, "kind": "gol", "minute": 2})
+    body = client.post("/tracking/live/990302/events/undo").json()
+    assert [e["kind"] for e in body["events"]] == ["pas"]
+    assert body["teams"] == ["Ev sahibi", "Deplasman"] and body["clock_minute"] is None
+    _live_status_now(env, 990302, 50.0, ended=True)   # akış bitti: saat yok
+    assert client.get("/tracking/live/990302/events").json()["clock_minute"] is None

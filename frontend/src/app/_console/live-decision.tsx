@@ -30,6 +30,7 @@ import { DEMO_TRACKING_HOME_TEAM_ID, demoTrackingWindow } from "@/lib/tracking-d
 import { ConsoleShell } from "./shell";
 import { TrackingOverlayCard } from "./tracking-pitch";
 import { SpaceMapCard, type SpaceMapOut } from "./space-map-card";
+import { LiveEventsCard } from "../decisions/live/live-events";
 import { LiveTelestrationCard } from "../decisions/live/live-telestration";
 
 // Barcelona 1-1 Sevilla (La Liga 2020/21) — StatsBomb 360 freeze-frame'i olan
@@ -1665,6 +1666,7 @@ export function LiveDecisionPanel({
       />
       <SpaceMapCard data={data?.space_map} />
       {!DEMO_MODE && <LiveTelestrationCard matchId={matchId} live={liveMode} />}
+      {!DEMO_MODE && <LiveEventsCard matchId={matchId} live={liveMode} />}
       {clipOpen && clipMeta && (
         <ClipModal
           meta={clipMeta}
