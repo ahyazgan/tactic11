@@ -30,6 +30,7 @@ from app.tracking.calibration import PitchCalibration
 from app.tracking.telestration import (
     INTERPOLATE_MAX_GAP_S,
     MAX_REPROJECTION_M,
+    TEAM_NAMES,
     PlayerSpot,
     Telestrator,
     calibration_validation,
@@ -147,7 +148,8 @@ def warn_calibration(calib: PitchCalibration) -> None:
 def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, out: str | Path, *,
                    home_attack: int = 0, tele: Telestrator | None = None, clip_offset_minutes: float | None = None,
                    width: int = 1600, interpolate: bool = True, keep_marks: bool = False,
-                   h264: bool = False) -> tuple[dict, list[dict], Telestrator]:
+                   h264: bool = False, team_names: tuple[str, str] = TEAM_NAMES,
+                   ) -> tuple[dict, list[dict], Telestrator]:
     """Bir videoyu takip çıktısıyla telestrasyonlu yaz → (özet, kare başına öğeler, telestratör).
 
     `tele` verilirse durumu (yön, sahiplik, hat yumuşatma, etiket) korunarak devam
@@ -176,7 +178,7 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
         raise
     spots = [spots_from_frame(f, home, away, calib) for f in frames]
     plan = schedule(seconds, spots, [f.continuity_id for f in frames], src_fps, interpolate)
-    tele = tele or Telestrator(out_fps, home_attack)
+    tele = tele or Telestrator(out_fps, home_attack, team_names=team_names)
     before = dict(tele.gate_counts)
     log: list[dict] = []
     position = written = 0
@@ -226,6 +228,8 @@ def main() -> int:
     p.add_argument("--marks-json", default=None, help="Kare başına çizim öğeleri JSON yolu")
     p.add_argument("--no-interpolate", action="store_true", help="Yalnız takip karelerini yaz (~5 fps)")
     p.add_argument("--h264", action="store_true", help="Tarayıcıda oynatılabilen H.264 (PyAV) ile yaz")
+    p.add_argument("--home-name", default=TEAM_NAMES[0], help="Etikette ev sahibinin adı")
+    p.add_argument("--away-name", default=TEAM_NAMES[1], help="Etikette deplasmanın adı")
     args = p.parse_args()
 
     calib = PitchCalibration.load(args.calibration)
@@ -235,7 +239,8 @@ def main() -> int:
         summary, log, _tele = render_segment(
             args.video, payload, calib, args.out, home_attack=HOME_ATTACK[args.home_attack],
             clip_offset_minutes=args.clip_offset_minutes, width=args.width,
-            interpolate=not args.no_interpolate, keep_marks=bool(args.marks_json), h264=args.h264)
+            interpolate=not args.no_interpolate, keep_marks=bool(args.marks_json), h264=args.h264,
+            team_names=(args.home_name, args.away_name))
     except (OSError, ValueError) as exc:
         print(f"hata: {exc}", file=sys.stderr)
         return 2

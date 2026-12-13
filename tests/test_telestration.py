@@ -12,12 +12,15 @@ from app.domain.tracking import PlayerPosition
 from app.tracking.calibration import CalibrationPoint, PitchCalibration
 from app.tracking.telestration import (
     Line,
+    Mark,
     PlayerSpot,
     Telestrator,
     _convex_hull,
     _Projector,
     block_label,
+    label_caption,
     render,
+    scaled,
     spots_from_frame,
 )
 
@@ -151,6 +154,36 @@ def test_unknown_direction_suppresses_label() -> None:
         marks = t.marks(people, (52.5, 5.5), calib())
     assert not any(m.kind in ("label", "line") for m in marks)
     assert t.gate_counts["direction"] == 10
+
+
+def test_label_caption_names_defending_team_and_line_distance() -> None:
+    marks = run(Telestrator(fps=5), calib())
+    # savunan takım 1 (deplasman); savunma hattı x=70, kalesi x=105 → 35 m
+    assert [m.caption for m in marks if m.kind == "label" and not m.points] == ["Deplasman · Orta blok · pres · hat 35 m"]
+    named = run(Telestrator(fps=5, team_names=("Beşiktaş", "Antalyaspor")), calib())
+    assert any(m.caption == "Antalyaspor · Orta blok · pres · hat 35 m" for m in named if m.kind == "label")
+
+
+def test_label_caption_hides_distance_while_block_change_settles() -> None:
+    t = Telestrator(fps=5)
+    run(t, calib())  # etiket oturdu: Orta blok, hat 35 m
+    deeper = [PlayerSpot(p.tid, p.team, p.x_m + 15.0, p.y_m) if p.team == 1 and p.x_m < 103 else p
+              for p in scene()]  # savunma 20 m'ye çekildi → aday Alçak blok
+    marks = t.marks(deeper, BALL, calib())
+    # etiket henüz değişmedi; bu karenin 20 m'si eski "Orta blok" ile yan yana yazılmaz
+    assert [m.caption for m in marks if m.kind == "label" and not m.points] == ["Deplasman · Orta blok · pres"]
+
+
+def test_scaled_keeps_caption() -> None:
+    mark = Mark("label", ((10.0, 20.0),), team=1, text="Orta blok", caption="Deplasman · Orta blok · hat 35 m")
+    (half,) = scaled([mark], 0.5)
+    assert half.points == ((5.0, 10.0),) and half.caption == mark.caption
+
+
+def test_label_caption_omits_distance_without_line() -> None:
+    assert label_caption("Alçak blok", "Ev sahibi", None) == "Ev sahibi · Alçak blok"
+    assert label_caption("Orta blok", None, 40.2) == "Orta blok · hat 40 m"
+    assert label_caption("Yüksek blok", "Ev sahibi", 47.6) == "Ev sahibi · Yüksek blok · hat 48 m"
 
 
 def test_operator_direction_overrides_inference() -> None:

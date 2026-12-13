@@ -12,7 +12,7 @@ test: `tests/test_telestration.py`.
 | Blok çizgileri + şerit | savunan takımın x-boşluk hatları (8 m, ≥3 oyuncu) | hattaki oyuncuların genişliğinde, ±3 m |
 | Hatlar arası mesafe | iki hattın derinlik farkı | "13 m" gibi, şeridin ortasında |
 | Pres vurgusu | topa ≤5 m savunanlar (en yakın ≤3 m, ≥2 oyuncu) | halka kırmızı ve kalın |
-| Faz etiketi | savunma hattının kendi kalesine uzaklığı: <30 alçak, 30–45 orta, üstü yüksek | savunan takımın renk noktasıyla; ≥1 s kararlıysa değişir |
+| Faz etiketi | savunma hattının kendi kalesine uzaklığı: <30 alçak, 30–45 orta, üstü yüksek | "Deplasman · Orta blok · pres · hat 38 m": savunan takımın adı ve renk noktası, blok, o anki hat mesafesi; blok ≥1 s kararlıysa değişir |
 
 Savunan takım: karenin `possession_team_external_id` alanının 1 sn çoğunluğu.
 Hücum yönü: operatör (`--home-attack x+|x-`) ya da `space_map.infer_attack_direction`.
@@ -254,6 +254,7 @@ yaklaşık yarısı bulunmuyor). Sonuç: `docs/measurements/telestration-min-pla
 - Yalnız sabit kalibrasyon. Kare başına kalibrasyonla işlenen hareketli kamera
   karelerin kendi homografisini çıktıya yazmadığı için desteklenmez.
 - Blok eşikleri sezgiseldir; etiketli faz verisiyle ayarlanmadı.
+- Etiketteki hat mesafesi savunma hattının kendi kale çizgisine uzaklığıdır (tam metre); ölçülen hat hatası medyan ~4–6 m olduğundan sayı bu kadar oynayabilir. Mesafe yalnız o karenin ölçümü gösterilen etiketle aynı takımı ve aynı bloğu anlatıyorsa yazılır (etiket 1 sn gecikmeyle değişirken eski blok yanında yeni mesafe çıkmasın diye). Takım adları `--home-name/--away-name` ile verilir; verilmezse "Ev sahibi/Deplasman".
 - Doğruluğu sınırlayan sırayla: savunan takımdaki karşılıksız tespitler
   (hayalet/sapmış konum), takım ataması, tespit kapsaması. Üçü de takip/tespit
   tarafındadır (dondurulmuş kod); çizim katmanı ayarları bunları telafi etmedi.
