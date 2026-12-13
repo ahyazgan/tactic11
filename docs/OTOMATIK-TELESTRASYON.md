@@ -8,7 +8,7 @@ test: `tests/test_telestration.py`.
 
 | Öğe | Kaynak | Not |
 |---|---|---|
-| Oyuncu halkası | ayak noktasında 0,9 m saha çemberinin izdüşümü | takım rengi; uzakta yatıklaşır |
+| Oyuncu halkası | ayak noktasında 0,9 m saha çemberinin izdüşümü | forma rengi (videodan okunur); uzakta yatıklaşır |
 | Blok çizgileri + şerit | savunan takımın x-boşluk hatları (8 m, ≥3 oyuncu) | hattaki oyuncuların genişliğinde, ±3 m |
 | Hatlar arası mesafe | iki hattın derinlik farkı | "13 m" gibi, şeridin ortasında |
 | Pres vurgusu | topa ≤5 m savunanlar (en yakın ≤3 m, ≥2 oyuncu) | halka kırmızı ve kalın |
@@ -125,6 +125,19 @@ Saat maç dakikasından gelir, ardışık canlı segmentlerde animasyon sürer.
 
 Hız (132877 gündüz, 1600 px, ~24 halka): çizim 1,9 → 5,5 ms/kare. 30 sn'lik kesit uçtan uca
 15–16 sn (halkasız) → 19–20 sn; gerçek zamanın altında.
+
+**Renk = forma rengi** (`KitPalette`): 5 karede bir her oyuncunun gövde bandından (ayaktan boyun
+%55–80'i; boy telestrasyonda halka genişliği, önizlemede kişi kutusu) çim dışı piksellerin medyanı
+alınır, takım başına son 300 örneğin medyanı takım rengidir. Ton korunur, doygunluk/parlaklık açılır
+(uzak oyuncu birkaç pikseldir, medyan soluk okunur); renksiz forma beyaz ya da siyah halka olur.
+İki takımda da 40 örnek birikene kadar (~4 kare) ya da iki renk ayrışmıyorsa (BGR farkı < 90) sabit
+renk kalır: ev sahibi yeşil, deplasman kırmızı. Takımsız kişi gri, pres vurgusu kırmızı.
+132877 gündüz kesitinde beyaz takım beyaz, mavi takım mavi halkayla çizildi; ek yük ≤1,5 ms/kare
+(1600 px, 100 kare: 43,0 → 44,6 ms).
+
+Sınır: halka rengi takımın tonudur, forma rengi birebir değildir; çizgili/iki renkli formada baskın
+renk çıkar; yeşil forma çimde zor görünür; kırmızı formada pres vurgusu yalnız hız ve kalınlıkla
+ayrışır. Takım ataması yanlışsa (ör. hakem bir takıma atanmışsa) halka o takımın renginde çıkar.
 
 Sınır: bacağın halkanın önünde kalması çim rengine uzaklıkla bulunur; çime yakın renkte çorapta
 halka bacağın üstünden geçer. Halka takip konumunu gösterir, konum hatasını düzeltmez.

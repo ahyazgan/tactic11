@@ -6,7 +6,7 @@ SAHA uzayında hesaplanıp görüntüye geri izdüşürülür. Böylece dondurul
 hattına dokunmadan hem kayıtlı videoda hem canlı segmentlerde çalışır.
 
 - **Halka** — oyuncunun ayak noktasında 0,9 m yarıçaplı saha çemberinin
-  izdüşümü (sahaya yatık elips), takım renginde; üzerinde dönen ışık ve dışa
+  izdüşümü (sahaya yatık elips), forma renginde (videodan okunur, `KitPalette`); üzerinde dönen ışık ve dışa
   yayılan dalga vardır (`app/tracking/player_ring.py`).
 - **Blok çizgileri** — topa sahip OLMAYAN takımın savunma hattı ve önündeki hat,
   hattaki oyuncuların genişliğinde sahaya yapışık çizgi; aradaki şerit ve mesafe.
@@ -57,7 +57,7 @@ from app.tracking.person_filter import (
     inside_boundary,
 )
 from app.tracking.pitch_model import PITCH_LENGTH_M, PITCH_WIDTH_M, pitch_segments
-from app.tracking.player_ring import draw_ring
+from app.tracking.player_ring import KitPalette, draw_ring
 
 PRESS_NEAREST_MAX_M = 3.0    # pres: en yakın savunan ≤ 3 m ...
 PRESS_MIN_PLAYERS = 2        # ... ve 5 m içinde en az 2 savunan
@@ -470,6 +470,8 @@ class Telestrator:
         self.last_defending: int | None = None
         self.last_lines: list[Line] = []
         self.last_pressers = 0
+        # halka renkleri: forma renkleri videodan öğrenilir, canlıda segmentler arası korunur
+        self.kits = KitPalette(TEAM_COLORS)
         self._proj: _Projector | None = None
 
     def set_home_attack(self, direction: int) -> None:
@@ -686,9 +688,20 @@ def scaled(marks: list[Mark], factor: float) -> list[Mark]:
             for m in marks]
 
 
-def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0) -> None:
-    """Çizim öğelerini kareye yerinde uygular. `seconds` (video saati) halka animasyonunu ilerletir."""
+def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0, kits: KitPalette | None = None) -> None:
+    """Çizim öğelerini kareye yerinde uygular. `seconds` (video saati) halka animasyonunu ilerletir.
+
+    `kits` verilirse halkalar forma renginde çizilir; forma örnekleri çizimden önce bu kareden
+    alınır (`KIT_EVERY` karede bir; oyuncu boyu halka genişliği kadar sayılır: 0,9 m yarıçap, ~1,8 m boy)."""
     import cv2
+
+    if kits is not None and kits.sampling():
+        for m in marks:
+            if m.kind == "ring":
+                pts = np.asarray(m.points, dtype=float)
+                kits.observe(bgr, m.team, float(pts[:, 0].mean()), float(pts[:, 1].mean()),
+                             float(np.ptp(pts[:, 0])))
+    colors = kits.colors() if kits is not None else TEAM_COLORS
 
     bands = [np.rint(m.points).astype(np.int32) for m in marks if m.kind == "band"]
     if bands:
@@ -699,7 +712,7 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0) -> None:
     scale = max(1, bgr.shape[1] // 960)
     for m in marks:
         if m.kind == "ring":
-            color = EMPHASIS_COLOR if m.emphasis else TEAM_COLORS.get(m.team, TEAM_COLORS[None])
+            color = EMPHASIS_COLOR if m.emphasis else colors.get(m.team, colors[None])
             draw_ring(bgr, np.array(m.points), color, seconds, emphasis=m.emphasis)
         elif m.kind == "line":
             cv2.polylines(bgr, [np.rint(m.points).astype(np.int32)], False, (245, 245, 245), 2 * scale, cv2.LINE_AA)
@@ -712,4 +725,4 @@ def render(bgr: np.ndarray, marks: list[Mark], seconds: float = 0.0) -> None:
                 _pill(bgr, m.text, (int(m.points[0][0]), int(m.points[0][1])), 14 * scale)
             else:
                 _pill(bgr, m.text, (bgr.shape[1] // 2, int(bgr.shape[0] * 0.12)), 22 * scale,
-                      accent=TEAM_COLORS.get(m.team))
+                      accent=colors.get(m.team))
