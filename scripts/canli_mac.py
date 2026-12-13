@@ -126,6 +126,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SEGMENT_SECONDS = 30.0
+EVENTS_FILE = "olaylar.jsonl"  # operatör olayları (scripts.olay_isaretle), watch klasöründe
 # Sabit kamerada (panorama) üretim dedektörü; kanıt docs/DEDEKTOR-INCE-AYAR-SONUCLARI.md
 STATIC_DEFAULT_WEIGHTS = PROJECT_ROOT / "data" / "tracking" / "models" / "rfdetr_soccertrack_ft_v2"
 POLL_SECONDS = 5.0
@@ -558,6 +559,8 @@ def main() -> int:
                    help="telestrasyon: bu dakikadan sonra hücum yönünü ters çevir (ikinci yarı, ör. 45)")
     p.add_argument("--home-attack", default="auto", choices=["auto", "x+", "x-"],
                    help="telestrasyon: ev sahibi kalibrasyonun saha x'i artan/azalan yöne hücum eder")
+    p.add_argument("--roster", default=None,
+                   help="telestrasyon: kadro JSON (takım adları, numara → isim; operatör olay alt yazısı)")
     p.add_argument("--allow-unverified-calibration", action="store_true",
                    help="telestrasyon kapısını geçmeyen kalibrasyonla yine başla (yalnız halkalar çizilir)")
     p.add_argument("--service", default=None, choices=["sportmonks", "api_football"],
@@ -676,9 +679,15 @@ def main() -> int:
         tele_cmd += ["--match-id", str(args.match_id), "--tenant", args.tenant]
         if args.database_url:
             tele_cmd += ["--database-url", args.database_url]
+        # operatör olayları (scripts.olay_isaretle) bu dosyaya yazar; yoksa alt yazı çıkmaz
+        tele_cmd += ["--events", str(watch / EVENTS_FILE)]
+        if args.roster:
+            tele_cmd += ["--roster", args.roster]
         tele_proc = subprocess.Popen(tele_cmd, cwd=str(PROJECT_ROOT),  # noqa: S603
                                      env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         print(f"[canlı] telestrasyon: {watch / 'tele'} (latest.json)")
+        print(f"[canlı] olay işaretleme: python -m scripts.olay_isaretle --out {watch / EVENTS_FILE}"
+              + (f" --roster {args.roster}" if args.roster else ""))
     promoted: list[str] = []   # --keep-up / maç saati: incoming adları, alınış sırasıyla
     target_of: dict[str, str | None] = {}   # incoming adı → izlenen klasördeki ad (None: oyun yok, atlandı)
     track_period = 1

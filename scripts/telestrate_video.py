@@ -27,10 +27,13 @@ from pathlib import Path
 
 from app.domain import TrackingFrame
 from app.tracking.calibration import PitchCalibration
+from app.tracking.operator_events import OperatorEvent, Roster, active, caption
+from app.tracking.operator_events import load as load_events
 from app.tracking.telestration import (
     INTERPOLATE_MAX_GAP_S,
     MAX_REPROJECTION_M,
     TEAM_NAMES,
+    Mark,
     PlayerSpot,
     Telestrator,
     calibration_validation,
@@ -149,6 +152,7 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
                    home_attack: int = 0, tele: Telestrator | None = None, clip_offset_minutes: float | None = None,
                    width: int = 1600, interpolate: bool = True, keep_marks: bool = False,
                    h264: bool = False, team_names: tuple[str, str] = TEAM_NAMES,
+                   events: list[OperatorEvent] | None = None, roster: Roster | None = None,
                    ) -> tuple[dict, list[dict], Telestrator]:
     """Bir videoyu takip çıktısıyla telestrasyonlu yaz → (özet, kare başına öğeler, telestratör).
 
@@ -191,6 +195,9 @@ def render_segment(video: str | Path, payload: dict, calib: PitchCalibration, ou
                 break
             position += 1
             marks = tele.marks(players, ball, calib, owner)
+            if events and (event := active(events, offset + t / 60.0)) is not None:
+                marks.append(Mark("event", (), team=event.team,
+                                  text=caption(event, roster or Roster(team_names))))
             factor = size[0] / bgr.shape[1]
             if (bgr.shape[1], bgr.shape[0]) != size:
                 # önce küçült, sonra çiz: 4K karede çizmek gerçek zamanın ~3 katı sürüyordu
@@ -228,9 +235,13 @@ def main() -> int:
     p.add_argument("--marks-json", default=None, help="Kare başına çizim öğeleri JSON yolu")
     p.add_argument("--no-interpolate", action="store_true", help="Yalnız takip karelerini yaz (~5 fps)")
     p.add_argument("--h264", action="store_true", help="Tarayıcıda oynatılabilen H.264 (PyAV) ile yaz")
-    p.add_argument("--home-name", default=TEAM_NAMES[0], help="Etikette ev sahibinin adı")
-    p.add_argument("--away-name", default=TEAM_NAMES[1], help="Etikette deplasmanın adı")
+    p.add_argument("--home-name", default=None, help="Etikette ev sahibinin adı (varsayılan kadrodan)")
+    p.add_argument("--away-name", default=None, help="Etikette deplasmanın adı (varsayılan kadrodan)")
+    p.add_argument("--events", default=None, help="operatör olay dosyası (scripts.olay_isaretle, JSONL)")
+    p.add_argument("--roster", default=None, help="kadro JSON: takım adları, numara → isim")
     args = p.parse_args()
+    roster = Roster.load(args.roster)
+    names = (args.home_name or roster.names[0], args.away_name or roster.names[1])
 
     calib = PitchCalibration.load(args.calibration)
     warn_calibration(calib)
@@ -240,7 +251,7 @@ def main() -> int:
             args.video, payload, calib, args.out, home_attack=HOME_ATTACK[args.home_attack],
             clip_offset_minutes=args.clip_offset_minutes, width=args.width,
             interpolate=not args.no_interpolate, keep_marks=bool(args.marks_json), h264=args.h264,
-            team_names=(args.home_name, args.away_name))
+            team_names=names, events=load_events(args.events), roster=Roster(names, roster.players))
     except (OSError, ValueError) as exc:
         print(f"hata: {exc}", file=sys.stderr)
         return 2

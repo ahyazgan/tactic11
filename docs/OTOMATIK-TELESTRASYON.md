@@ -261,3 +261,27 @@ yaklaşık yarısı bulunmuyor). Sonuç: `docs/measurements/telestration-min-pla
   tarafındadır (dondurulmuş kod); çizim katmanı ayarları bunları telafi etmedi.
 - Sırada: panelde canlı telestrasyon videosu (`tele/latest.json`), topsuz koşu
   okları, boşluk boyama.
+
+## Operatör olay alt yazısı (13 Aralık 2026)
+
+"7 numara orta açtı" gibi olay yazıları **operatörden** gelir, otomatik değildir:
+videodan pas tespiti 36 adaydan 8 eşleşmede kaldı (docs/VIDEO-OLAY-SONUCLARI.md) ve
+takip forma numarası okumuyor. Maçı izleyen kişi ayrı bir terminalde yazar:
+
+    python -m scripts.olay_isaretle --out <watch>/olaylar.jsonl --roster kadro.json
+    > b            (başlama vuruşu; saat işlemeye başlar)
+    > e 7 o        → "Beşiktaş · 7 Rafa Silva · orta"
+    > 12:30 d 10 ş (açık zamanla; maç sonrası)
+    > geri         (son olayı sil)
+
+`canli_mac --telestration` olay dosyasını `<watch>/olaylar.jsonl` olarak telestrasyona
+verir (her segmentte yeniden okunur) ve işaretleme komutunu ekrana yazar; maç
+sonrası `telestrate_video --events ... --roster ...`. Alt yazı olaydan itibaren 4 sn,
+alt ortada, takım renginde noktayla görünür. Kodlar ve kadro biçimi:
+`app/tracking/operator_events.py`.
+
+Sınırlar: doğruluk operatöre bağlıdır. Tuşa basma gecikmesi varsayılan 1,5 sn
+düşülür (`--lag`; ölçülmedi). Canlıda saat `b`/`dk` ile operatörün gördüğü yayına
+göre kurulur; yayın gecikmesi farklıysa alt yazı birkaç saniye kayar — `dk mm:ss`
+ile düzeltilir. Canlı kamerayla denenmedi; 132877 gündüz kesitinde iki elle
+girilmiş olayla görsel kontrol yapıldı.
