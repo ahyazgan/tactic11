@@ -269,6 +269,47 @@ def test_to_promote_in_order_or_newest_only() -> None:
     assert to_promote(closed, ["seg_0000.mp4"], set(), keep_up=True) == []   # takip meşgul
 
 
+def test_event_segments_follow_tags_and_undo(tmp_path: Path) -> None:
+    from app.tracking.operator_events import OperatorEvent, append
+    from scripts.canli_mac import event_segments
+
+    path = tmp_path / "olaylar.jsonl"
+    kw = {"start_minute": 20.0, "segment_seconds": 30.0}
+    assert event_segments(path, **kw) == set()
+    for minute in (19.0, 20.1, 21.5, 23.0):   # 19.0 akıştan önce
+        append(path, OperatorEvent(minute=minute, team=0, kind="orta"))
+    assert event_segments(path, **kw) == {0, 3, 6}   # 21.5 tam sınırda → başlayan segment
+    with path.open("a", encoding="utf-8") as f:
+        f.write('{"undo": true}\n')
+    assert event_segments(path, **kw) == {0, 3}
+
+
+def test_keep_up_prefers_recent_event_segment_but_never_goes_back() -> None:
+    from scripts.canli_mac import to_promote
+
+    closed = [f"seg_{i:04d}.mp4" for i in range(9)]
+
+    def pick(promoted: list[str], events: set[int], processed: set[str] | None = None) -> list[str]:
+        return to_promote(closed, promoted, set(promoted) if processed is None else processed,
+                          keep_up=True, events=events, segment_seconds=30.0)
+
+    assert pick(["seg_0002.mp4"], {5, 7}) == ["seg_0005.mp4"]      # en eski taze olay
+    assert pick(["seg_0002.mp4"], {4}) == ["seg_0004.mp4"]         # tam 120 sn geride: alınır
+    assert pick(["seg_0002.mp4"], {3}) == ["seg_0008.mp4"]         # 150 sn geride: en yeniye geç
+    assert pick(["seg_0006.mp4"], {5}) == ["seg_0008.mp4"]         # geriye dönülmez
+    assert pick(["seg_0002.mp4"], {5}, processed=set()) == []      # takip meşgul
+
+
+def test_event_priority_keeps_lag_bounded_when_every_segment_has_events() -> None:
+    from scripts.sim_event_segments import simulate
+
+    lags, shown, _coverage = simulate(set(range(90)), segments=90, work_s=96.0, prefer_events=True)
+    assert max(lags) <= 120 + 30 + 96
+    base_lags, base_shown, _ = simulate({10, 30, 50}, segments=90, work_s=96.0, prefer_events=False)
+    _lags, event_shown, _ = simulate({10, 30, 50}, segments=90, work_s=96.0, prefer_events=True)
+    assert event_shown == 1.0 >= base_shown and max(base_lags) <= 30 + 96
+
+
 def test_clocked_target_names_minute_and_skips_break() -> None:
     from datetime import UTC, datetime, timedelta
 
