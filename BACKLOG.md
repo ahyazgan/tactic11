@@ -264,3 +264,5 @@
 - [x] Faz etiketinin altına savunan takımın blok boyu ve genişliği; taça kırpılmış kenar kişisi düşülür (132877'de 62 m sıçraması giderildi). docs/OTOMATIK-TELESTRASYON.md
 - [x] Operatör olay alt yazısı: scripts/olay_isaretle.py (e 7 o → "Beşiktaş · 7 Rafa Silva · orta"), canlı ve maç sonrası telestrasyona bağlı; otomatik tespit güvenilir olmadığı için. docs/OTOMATIK-TELESTRASYON.md
 - [x] Panelde olay işaretleme kartı (takım → oyuncu → olay; akış saatinden), API uçları + geri al. docs/OTOMATIK-TELESTRASYON.md
+- [x] `--keep-up` olay işaretlenen segmenti öne alır (≤120 sn eski); provada 4/5 olay videoda. docs/CANLI-HIZ-VE-PROVA.md §5
+- [ ] Canlı segment süresi neden 154–205 sn (önceki ölçüm 89–102)? Done when: aynı kesit boş makinede tekrarlandı, fark maç/yük/GPU olarak ayrıldı.

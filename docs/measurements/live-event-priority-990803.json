@@ -1,0 +1,95 @@
+{
+ "measured": "2026-12-24, RTX 5060 8 GB, SoccerTrack v2 132877 gündüz 20:00-25:00, yerel HTTP akışı; canli_mac --keep-up --telestration --camera static, ağırlık rfdetr_soccertrack_ft_v2; match 990803",
+ "operator": "benzetim: akışın 15/75/100/165/225. saniyesinde olay; err_s = panel saati - ffmpeg out_time",
+ "processing_s_per_segment": {
+  "seg_0000 (35 sn ısınma dahil)": 205,
+  "seg_0003": 199,
+  "seg_0005": 168,
+  "seg_0007": 154,
+  "seg_0009": 163
+ },
+ "note": "Kaynak 300. sn'de bitti; tracked_lag_s/tele_lag_s duvar saatidir, sonraki segmentlerde canlı gecikme değildir. Eski kuralın 1/5'i aynı kodla benzetimdir (sim_event_segments.simulate, 180 sn/segment), ayrı koşu değil.",
+ "old_rule_shown_simulated": "1/5",
+ "new_rule_shown_measured": "4/5",
+ "events": [
+  {
+   "minute": 20.188,
+   "err_s": -2.66,
+   "kind": "orta",
+   "segment_index": 0,
+   "shown": true,
+   "start_offset_s": 0.0,
+   "shown_s": 3.96,
+   "tag_to_video_s": 258
+  },
+  {
+   "minute": 21.2384,
+   "err_s": 0.48,
+   "kind": "şut",
+   "segment_index": 2,
+   "shown": false
+  },
+  {
+   "minute": 21.6477,
+   "err_s": 0.28,
+   "kind": "faul",
+   "segment_index": 3,
+   "shown": true,
+   "start_offset_s": 0.02,
+   "shown_s": 3.96,
+   "tag_to_video_s": 384
+  },
+  {
+   "minute": 22.7315,
+   "err_s": 0.35,
+   "kind": "gol",
+   "segment_index": 5,
+   "shown": true,
+   "start_offset_s": 0.03,
+   "shown_s": 3.96,
+   "tag_to_video_s": 469
+  },
+  {
+   "minute": 23.7315,
+   "err_s": 0.03,
+   "kind": "korner",
+   "segment_index": 7,
+   "shown": true,
+   "start_offset_s": 0.03,
+   "shown_s": 3.96,
+   "tag_to_video_s": 585
+  }
+ ],
+ "segments": [
+  {
+   "segment": "seg_0000_m20.000",
+   "tracked_lag_s": 206,
+   "tele_lag_s": 244,
+   "caption_frames": 100
+  },
+  {
+   "segment": "seg_0003_m21.500",
+   "tracked_lag_s": 320,
+   "tele_lag_s": 364,
+   "caption_frames": 100
+  },
+  {
+   "segment": "seg_0005_m22.500",
+   "tracked_lag_s": 435,
+   "tele_lag_s": 454,
+   "caption_frames": 100
+  },
+  {
+   "segment": "seg_0007_m23.500",
+   "tracked_lag_s": 535,
+   "tele_lag_s": 571,
+   "caption_frames": 100
+  },
+  {
+   "segment": "seg_0009_m24.500",
+   "tracked_lag_s": 644,
+   "tele_lag_s": 670,
+   "caption_frames": 0
+  }
+ ]
+}

@@ -68,7 +68,9 @@ segment izlenen klasöre alınır, aradakiler atlanır. Gecikme sınırlı kalı
 atlanan segmentler `incoming/` içinde kalır ve maç sonu tam işlenebilir. Alınan
 segment adı dakikasını taşır (`seg_0007_m13.500.mp4`) ve takip dakikayı addan
 okur (`--minute-from-name`), çünkü sıra numarası artık işlenen segment sayısına
-eşit değildir.
+eşit değildir. Operatör olay işaretlediyse, olayı içeren segment en yeniden en çok
+`EVENT_MAX_AGE_S` gerideyse önce o alınır ki alt yazısı görünsün; sınır, sık olayda
+gecikmenin büyümesini önler (ölçüm: docs/CANLI-HIZ-VE-PROVA.md §5).
 
 ## Panelde gecikme (`<watch>/status.json`)
 
@@ -115,6 +117,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -125,8 +128,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.tracking.operator_events import load as load_events
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SEGMENT_SECONDS = 30.0
+EVENT_MAX_AGE_S = 120.0        # --keep-up: olaylı segment en yeniden en çok bu kadar gerideyse öne alınır
 EVENTS_FILE = "olaylar.jsonl"  # operatör olayları (scripts.olay_isaretle, panel), watch klasöründe
 ROSTER_FILE = "kadro.json"     # --roster kopyası; panel oyuncu düğmeleri buradan
 # Sabit kamerada (panorama) üretim dedektörü; kanıt docs/DEDEKTOR-INCE-AYAR-SONUCLARI.md
@@ -317,13 +323,34 @@ def keep_up_choice(closed: list[str], promoted: list[str], processed: set[str]) 
     return max(newer, key=segment_index) if newer else None
 
 
-def to_promote(closed: list[str], promoted: list[str], processed: set[str], *, keep_up: bool) -> list[str]:
+def event_segments(events_file: Path, *, start_minute: float, segment_seconds: float) -> set[int]:
+    """Operatörün olay işaretlediği segmentlerin sıra numaraları (geri alınanlar hariç)."""
+    return {math.floor((e.minute - start_minute) * 60.0 / segment_seconds + 1e-6)
+            for e in load_events(events_file) if e.minute >= start_minute}
+
+
+def event_choice(closed: list[str], promoted: list[str], events: set[int], *, segment_seconds: float,
+                 max_age_s: float = EVENT_MAX_AGE_S) -> str | None:
+    """Son alınandan yeni, olay içeren ve bitişi en yeni segmentten en çok `max_age_s` geride olan
+    ilk segment. Yalnız ileri gidilir: panel daha eski bir resme dönmez, takip sırası bozulmaz."""
+    last = max((segment_index(n) for n in promoted), default=-1)
+    newest = max((segment_index(n) for n in closed), default=-1)
+    fresh = [n for n in closed if segment_index(n) > last and segment_index(n) in events
+             and (newest - segment_index(n)) * segment_seconds <= max_age_s]
+    return min(fresh, key=segment_index) if fresh else None
+
+
+def to_promote(closed: list[str], promoted: list[str], processed: set[str], *, keep_up: bool,
+               events: set[int] | None = None, segment_seconds: float = DEFAULT_SEGMENT_SECONDS) -> list[str]:
     """İzlenen klasöre bu turda alınacak `incoming` segmentleri.
 
-    `--keep-up`: takip boşsa yalnız en yenisi (aradakiler atlanır). Aksi halde (maç
+    `--keep-up`: takip boşsa yakın zamanda olay işaretlenen ilk segment (`event_choice`),
+    yoksa yalnız en yenisi (aradakiler atlanır). Aksi halde (maç
     saati kipinde segmentler yine `incoming`'den geçer) kapanan her segment sırayla."""
     if keep_up:
         choice = keep_up_choice(closed, promoted, processed)
+        if choice is not None and events:
+            choice = event_choice(closed, promoted, events, segment_seconds=segment_seconds) or choice
         return [choice] if choice is not None else []
     last = max((segment_index(n) for n in promoted), default=-1)
     return [n for n in closed if segment_index(n) > last]
@@ -739,7 +766,10 @@ def main() -> int:
                 processed = {n for n in promoted if target_of.get(n) is None or target_of[n] in done_names}
                 closed = closed_segments(seg_dir, source_ended)
                 clock = load_watch_clock(watch) if clocked else None
-                for choice in to_promote(closed, promoted, processed, keep_up=args.keep_up):
+                tagged = event_segments(watch / EVENTS_FILE, start_minute=args.start_minute,
+                                        segment_seconds=args.segment_seconds) if args.keep_up else set()
+                for choice in to_promote(closed, promoted, processed, keep_up=args.keep_up, events=tagged,
+                                         segment_seconds=args.segment_seconds):
                     skipped = [n for n in closed
                                if max((segment_index(m) for m in promoted), default=-1)
                                < segment_index(n) < segment_index(choice)]
@@ -772,8 +802,10 @@ def main() -> int:
                     promoted.append(choice)
                     target_of[choice] = target
                     skipped_total += len(skipped)
+                    lost = sum(segment_index(n) in tagged for n in skipped)
                     print(f"[canlı] işlenecek: {target}"
-                          f"{f' · atlandı {len(skipped)} segment' if skipped else ''}", flush=True)
+                          f"{f' · atlandı {len(skipped)} segment' if skipped else ''}"
+                          f"{f' ({lost} tanesinde olay var, alt yazısı çıkmaz)' if lost else ''}", flush=True)
                 if clock is not None:
                     for name in sorted(processed - anchor_checked):
                         anchor_checked.add(name)

@@ -111,6 +111,35 @@ dosya provasından farklı saat kullanıyor. Gerçek akış saati ffmpeg'in `-pr
   kamera/RTSP (yerel HTTP akışıyla benzetildi), Linux'ta ilk segment (oluşturma
   zamanı yoksa ilk 30 sn saat verilmez).
 
+## 5. Olaylı segmente öncelik (24 Aralık 2026)
+
+§4'teki kayıp için `--keep-up` kuralı değişti: takip boşalınca, içinde olay işaretlenmiş
+ve bitişi en yeni segmentten en çok 120 sn geride olan ilk segment alınır; yoksa eskisi gibi
+en yenisi. Hep ileri gidilir. Bu yüzden atlanan segment sonradan alınmaz.
+
+Sınır neden var: sınırsız sıralama ilk benzetimde dakikada 1 olayda gecikmeyi medyan 480,
+en çok 2034 sn'ye çıkardı. Sınırlı kural (`python -m scripts.sim_event_segments --work-s N`;
+45 dk, 200 tekrar, rastgele olaylar, seçimi canlı kodun kendisi yapar):
+
+| Takip süresi / segment | olay/dk | Görünen olaylı segment, eski → yeni | En çok gecikme, eski → yeni |
+|---|---|---|---|
+| 96 sn | 0,5 | %31 → %91 | 120 → 240 sn |
+| 96 sn | 1 | %32 → %75 | 120 → 240 sn |
+| 180 sn | 0,5 | %19 → %58 | 180 → 300 sn |
+| 180 sn | 1 | %18 → %44 | 180 → 300 sn |
+
+Gerçek prova (ürün ağırlığı, gündüz akışı, `docs/measurements/live-event-priority-990803.json`):
+5 olaydan 4'ünün alt yazısı videoda çıktı, olaydan ≤0,03 sn sonra başladı, ~4 sn kaldı.
+Aynı olaylarda eski kural benzetimde 1/5 gösterir. Kaçan olay 120 sn sınırını aşmıştı.
+
+- **Açık soru:** segment 154–205 sn sürdü; §1–2'de 89–102 sn ölçülmüştü. Neden bulunmadı
+  (farklı maç, o an makinede çalışan başka işler ya da GPU hızı olabilir; ayrılmadı).
+  Bu hızda işaretlemeden videoya 258 sn (ilk olay) ve üzeri geçti; "~2 dk" beklentisi tutmadı.
+- Kesit 5 dk: kaynak bittikten sonra işlenen segmentlerin süresi canlı gecikme sayılmaz,
+  uzun maçtaki sabit durum yalnız benzetimle biliniyor.
+- Pas gibi sık olaylar öncelik hakkını tüketir; seyrek ve önemli olaylar işaretlenmeli.
+- `--service` maç saatinde olay dakikası hâlâ doğrusal akış saatidir (§4 sınırı).
+
 ## Sınırlar
 
 - Tek GPU (RTX 5060 8 GB), tek maç, sabit panorama kamerası. Daha güçlü GPU ya da
